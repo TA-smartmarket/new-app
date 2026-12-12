@@ -10,6 +10,11 @@ __pycache__/
 .pytest_cache/
 .env
 *.db
+*.sqlite3
+.mqtt_bridge_credentials
+.qris_override_test_context.json
+**/backups/
+*.backup*
 *.apk
 linux-kiosk/.vendor/
 linux-kiosk/.edge*/

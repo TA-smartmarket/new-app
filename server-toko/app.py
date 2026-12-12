@@ -3,6 +3,7 @@ import base64
 import binascii
 import json
 import os
+import re
 import secrets
 import tempfile
 import time
@@ -16,8 +17,9 @@ from urllib.parse import urlparse, parse_qs
 
 from mysql.connector import Error, IntegrityError
 from mysql.connector.errorcode import ER_DUP_ENTRY, ER_NO_SUCH_TABLE
-from akun_mysql import SCHEMA, authenticate, credentials, insert_account, prompt_admin
+from akun_mysql import SCHEMA, authenticate, contact_details, credentials, insert_account, password_hash, prompt_admin, verify_password
 import midtrans_qris
+import control_center
 from pairing import PairingStore, PairingError
 from keranjang import ApiError, cart, close_session, edit_cart, reset_trolley, session_for_update
 from cek_mysql import app_password, connect_mysql
@@ -152,8 +154,17 @@ class Api(BaseHTTPRequestHandler):
         identity = self.signed_in_user()
         if not identity:
             raise ApiError(401, "Login terlebih dahulu")
-        if identity["role"] != "admin":
+        if identity["role"] not in ("admin", "super_admin"):
             raise ApiError(403, "Fitur ini memerlukan akun admin.")
+        if identity.get("must_change_password"):
+            raise ApiError(403, "Ganti kata sandi sementara sebelum memakai fitur admin.")
+        return identity
+
+    def require_super_admin(self):
+        identity = self.require_admin()
+        if identity["role"] != "super_admin":
+            raise ApiError(403, "Fitur ini memerlukan super admin.")
+        return identity
 
     @handle_database_errors
     def do_PATCH(self):
@@ -225,7 +236,7 @@ class Api(BaseHTTPRequestHandler):
     @handle_database_errors
     def do_GET(self):
         path = urlparse(self.path).path
-        if path in ("/", "/style.css", "/app.js", "/admin/dashboard", "/admin/inventory", "/admin/bookkeeping", "/admin.css", "/admin.js"):
+        if path in ("/", "/style.css", "/app.js", "/admin/dashboard", "/admin/inventory", "/admin/bookkeeping", "/admin/accounts", "/admin/control", "/admin/change-password", "/admin.css", "/admin.js"):
             filename, content_type = {
                 "/": ("index.html", "text/html; charset=utf-8"),
                 "/style.css": ("style.css", "text/css; charset=utf-8"),
@@ -233,6 +244,9 @@ class Api(BaseHTTPRequestHandler):
                 "/admin/dashboard": ("admin-dashboard.html", "text/html; charset=utf-8"),
                 "/admin/inventory": ("admin-inventory.html", "text/html; charset=utf-8"),
                 "/admin/bookkeeping": ("admin-bookkeeping.html", "text/html; charset=utf-8"),
+                "/admin/accounts": ("admin-accounts.html", "text/html; charset=utf-8"),
+                "/admin/control": ("admin-control.html", "text/html; charset=utf-8"),
+                "/admin/change-password": ("change-password.html", "text/html; charset=utf-8"),
                 "/admin.css": ("admin.css", "text/css; charset=utf-8"),
                 "/admin.js": ("admin.js", "text/javascript; charset=utf-8"),
             }[path]
@@ -266,8 +280,72 @@ class Api(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         identity = self.signed_in_user()
+        if path == "/api/system/config":
+            with shopping_cursor(self.server.catalog_password) as db:
+                if not identity and not control_center.device_identity(db, self.headers.get("X-Device-Token", "")):
+                    raise ApiError(401, "Login atau token perangkat diperlukan.")
+                self.send_json(200, control_center.read_settings(db))
+            return
         if not identity:
             self.send_json(401, {"error": "Login terlebih dahulu"})
+            return
+        if path == "/api/super/overview":
+            self.require_super_admin()
+            with shopping_cursor(self.server.catalog_password) as db:
+                self.send_json(200, control_center.overview(db))
+            return
+        if path == "/api/super/device-tokens":
+            self.require_super_admin()
+            with shopping_cursor(self.server.catalog_password) as db:
+                self.send_json(200, control_center.list_device_tokens(db))
+            return
+        if path == "/api/super/audit":
+            self.require_super_admin()
+            with shopping_cursor(self.server.catalog_password) as db:
+                db.execute("""SELECT l.id,l.actor_account_id,a.username AS actor,l.action,l.target,l.detail,l.created_at
+                    FROM sc_audit_log l LEFT JOIN trolley_accounts a ON a.account_id=l.actor_account_id
+                    ORDER BY l.id DESC LIMIT 100""")
+                self.send_json(200, db.fetchall())
+            return
+        if path == "/api/admin/accounts":
+            self.require_admin()
+            query = parse_qs(urlparse(self.path).query)
+            limit_text, page_text = query.get("limit", ["25"])[0], query.get("page", ["1"])[0]
+            if not limit_text.isdigit() or not page_text.isdigit() or not 1 <= int(limit_text) <= 100 or not 1 <= int(page_text) <= 100000:
+                raise ApiError(400, "Parameter halaman akun tidak valid.")
+            limit, page = int(limit_text), int(page_text)
+            with shopping_cursor(self.server.catalog_password) as db:
+                db.execute("SELECT COUNT(*) AS total FROM trolley_accounts")
+                total = db.fetchone()["total"]
+                db.execute("""SELECT a.account_id,a.username,a.email,a.phone,a.role,a.created_at,
+                    COALESCE(s.purchases,0) AS purchases,COALESCE(s.spent,0) AS spent
+                    FROM trolley_accounts a LEFT JOIN (
+                        SELECT ses.user_id,COUNT(*) AS purchases,
+                            SUM(CASE WHEN p.status='PAID' THEN p.total_idr ELSE 0 END) AS spent
+                        FROM sc_payments p JOIN sc_sessions ses ON ses.id=p.session_id
+                        GROUP BY ses.user_id
+                    ) s ON s.user_id=a.account_id
+                    ORDER BY a.created_at DESC,a.account_id LIMIT %s OFFSET %s""",
+                    (limit, (page - 1) * limit))
+                accounts = db.fetchall()
+            self.send_json(200, {"accounts": accounts, "page": page, "limit": limit,
+                                 "total": total, "total_pages": max(1, (total + limit - 1) // limit)})
+            return
+        if path.startswith("/api/admin/accounts/") and path.endswith("/purchases") and path.count("/") == 5:
+            self.require_admin()
+            account_id = path.split("/")[4]
+            if not re.fullmatch(r"[0-9a-f-]{36}", account_id):
+                raise ApiError(400, "ID akun tidak valid.")
+            with shopping_cursor(self.server.catalog_password) as db:
+                db.execute("SELECT account_id,username,email,phone,created_at FROM trolley_accounts WHERE account_id=%s", (account_id,))
+                account = db.fetchone()
+                if not account:
+                    raise ApiError(404, "Akun tidak ditemukan.")
+                db.execute("""SELECT p.id,p.total_idr,p.status,p.created_at,p.paid_at,p.jumlah_barang,s.trolley_id
+                    FROM sc_payments p JOIN sc_sessions s ON s.id=p.session_id
+                    WHERE s.user_id=%s ORDER BY p.created_at DESC,p.id DESC LIMIT 100""", (account_id,))
+                purchases = db.fetchall()
+            self.send_json(200, {"account": account, "purchases": purchases})
             return
         if path == "/api/admin/dashboard":
             self.require_admin()
@@ -416,6 +494,10 @@ class Api(BaseHTTPRequestHandler):
         if path == "/api/payment/webhook":
             self.send_json(200, midtrans_qris.webhook(cursor_factory, data))
             return
+        if path == "/api/device/heartbeat":
+            with shopping_cursor(self.server.catalog_password) as db:
+                self.send_json(200, control_center.heartbeat(db, self.headers.get("X-Device-Token", ""), data))
+            return
         if path in ("/api/register", "/api/login"):
             registering = path == "/api/register"
             if len(LOGIN_FAILURES) > 4096:
@@ -430,8 +512,9 @@ class Api(BaseHTTPRequestHandler):
                 username, password = credentials(data, new=registering)
                 with connect_mysql(self.server.catalog_password) as db:
                     if registering:
-                        insert_account(db, username, password)
-                        self.send_json(201, {"message": "Akun pelanggan dibuat. Silakan masuk."})
+                        email, phone = contact_details(data)
+                        account_id = insert_account(db, username, password, email=email, phone=phone)
+                        self.send_json(201, {"message": "Akun pelanggan dibuat. Silakan masuk.", "account_id": account_id})
                         return
                     account = authenticate(db, username, password)
             except ValueError as error:
@@ -439,11 +522,11 @@ class Api(BaseHTTPRequestHandler):
                 return
             except Error as error:
                 if isinstance(error, IntegrityError) and error.errno == ER_DUP_ENTRY:
-                    self.send_json(409, {"error": "Username sudah terpakai."})
+                    self.send_json(409, {"error": "Username atau email sudah terpakai."})
                 else:
                     self.send_json(503, {"error": "Akun MySQL belum bisa diakses. Periksa tunnel, tabel trolley_accounts, dan hak akses database."})
                 return
-            if not account or account["role"] not in ("user", "admin"):
+            if not account or account["role"] not in ("user", "admin", "super_admin"):
                 failures.append(now)
                 LOGIN_FAILURES[login_key] = failures
                 self.send_json(401, {"error": "Username atau kata sandi salah."})
@@ -453,8 +536,13 @@ class Api(BaseHTTPRequestHandler):
             role = account["role"]
             if len(TOKENS) > 4096:
                 TOKENS.clear()
-            TOKENS[token] = ({"customer_id": account["account_id"] if role == "user" else None, "role": role}, now + TOKEN_LIFETIME)
-            self.send_json(200, {"token": token, "name": account["username"], "role": role, "mysql_catalog": True})
+            TOKENS[token] = ({"account_id": account["account_id"],
+                              "customer_id": account["account_id"] if role == "user" else None,
+                              "role": role, "must_change_password": bool(account["must_change_password"])}, now + TOKEN_LIFETIME)
+            self.send_json(200, {"token": token, "name": account["username"], "role": role,
+                                 "account_id": account["account_id"], "email": account["email"],
+                                 "phone": account["phone"], "created_at": account["created_at"],
+                                 "must_change_password": bool(account["must_change_password"]), "mysql_catalog": True})
             return
         identity = self.signed_in_user()
         if not identity:
@@ -481,9 +569,66 @@ class Api(BaseHTTPRequestHandler):
             except PairingError:
                 self.send_json(400, {"error": "Pairing tidak valid, telah dipakai, atau kedaluwarsa"})
             return
+        if path == "/api/account/change-password":
+            current, new = data.get("current_password"), data.get("new_password")
+            minimum = 12 if identity["role"] in ("admin", "super_admin") else 8
+            if not isinstance(current, str) or not isinstance(new, str) or not minimum <= len(new) <= 128 or current == new:
+                raise ApiError(400, f"Kata sandi baru harus berbeda dan minimal {minimum} karakter.")
+            with shopping_cursor(self.server.catalog_password) as db:
+                db.execute("SELECT password_hash FROM trolley_accounts WHERE account_id=%s FOR UPDATE", (identity["account_id"],))
+                account = db.fetchone()
+                if not account or not verify_password(account["password_hash"], current):
+                    raise ApiError(401, "Kata sandi saat ini salah.")
+                db.execute("UPDATE trolley_accounts SET password_hash=%s,must_change_password=0 WHERE account_id=%s",
+                           (password_hash(new), identity["account_id"]))
+                control_center.audit(db, identity, "account.password_change", identity["account_id"])
+            for key, record in list(TOKENS.items()):
+                if record[0].get("account_id") == identity["account_id"]:
+                    TOKENS.pop(key, None)
+            self.send_json(200, {"message": "Kata sandi diperbarui. Silakan masuk kembali."})
+            return
         if path == "/api/logout":
             TOKENS.pop(self.headers["Authorization"].partition(" ")[2], None)
             self.send_json(200, {"message": "Sudah keluar."})
+            return
+        if path == "/api/super/settings":
+            self.require_super_admin()
+            if set(data) != {"key", "value"} or not isinstance(data["key"], str):
+                raise ApiError(400, "Kirim key dan value pengaturan.")
+            with shopping_cursor(self.server.catalog_password) as db:
+                self.send_json(200, control_center.update_setting(db, identity, data["key"], data["value"]))
+            return
+        if path == "/api/super/device-tokens":
+            self.require_super_admin()
+            with shopping_cursor(self.server.catalog_password) as db:
+                self.send_json(201, control_center.issue_device_token(db, identity, data.get("component"), data.get("device_id")))
+            return
+        if path.startswith("/api/super/device-tokens/") and path.endswith("/revoke") and path.count("/") == 5:
+            self.require_super_admin()
+            with shopping_cursor(self.server.catalog_password) as db:
+                self.send_json(200, control_center.revoke_device_token(db, identity, path.split("/")[4]))
+            return
+        if path.startswith("/api/super/accounts/") and path.endswith("/reset-password") and path.count("/") == 5:
+            self.require_super_admin()
+            target_id = path.split("/")[4]
+            if not re.fullmatch(r"[0-9a-f-]{36}", target_id):
+                raise ApiError(400, "ID akun tidak valid.")
+            temporary = secrets.token_urlsafe(18)
+            with shopping_cursor(self.server.catalog_password) as db:
+                db.execute("SELECT username,role FROM trolley_accounts WHERE account_id=%s FOR UPDATE", (target_id,))
+                target = db.fetchone()
+                if not target:
+                    raise ApiError(404, "Akun tidak ditemukan.")
+                if target["role"] == "super_admin":
+                    raise ApiError(403, "Kata sandi super admin hanya dapat diganti oleh pemilik akun.")
+                db.execute("UPDATE trolley_accounts SET password_hash=%s,must_change_password=1 WHERE account_id=%s",
+                           (password_hash(temporary), target_id))
+                control_center.audit(db, identity, "account.password_reset", target_id, target["username"])
+            for key, record in list(TOKENS.items()):
+                if record[0].get("account_id") == target_id:
+                    TOKENS.pop(key, None)
+            self.send_json(200, {"account_id": target_id, "temporary_password": temporary,
+                                 "message": "Password sementara hanya ditampilkan sekali. Pengguna wajib menggantinya."})
             return
         if path.startswith("/api/admin/products/") and path.endswith("/image") and path.count("/") == 5:
             self.require_admin()
@@ -537,10 +682,10 @@ class Api(BaseHTTPRequestHandler):
             self.send_json(201, product)
             return
         if path.startswith("/api/trolleys/") and path.count("/") == 4 and path.endswith("/reset"):
-            if identity["role"] != "admin":
-                raise ApiError(403, "Reset troli memerlukan akun admin.")
+            self.require_admin()
             with shopping_cursor(self.server.catalog_password) as db:
                 result = reset_trolley(db, path.split("/")[3], data.get("session_id"), midtrans_qris.close_order)
+                control_center.record_event(db, "TROLLEY", "session.reset", result["trolley_id"])
             self.send_json(200, result)
             return
         if identity["role"] != "user":
@@ -551,6 +696,8 @@ class Api(BaseHTTPRequestHandler):
             trolley_id = path.split("/")[-2]
             session_id = secrets.token_hex(16)
             with shopping_cursor(self.server.catalog_password) as db:
+                if not control_center.enabled(db, "trolley_sessions_enabled"):
+                    raise ApiError(503, "Pembukaan sesi troli sedang dinonaktifkan.")
                 db.execute("SELECT active_session FROM sc_trolleys WHERE id=%s FOR UPDATE",
                            (trolley_id,))
                 trolley = db.fetchone()
@@ -564,6 +711,7 @@ class Api(BaseHTTPRequestHandler):
                            (session_id, user_id, trolley_id))
                 db.execute("UPDATE sc_trolleys SET active_session=%s WHERE id=%s",
                            (session_id, trolley_id))
+                control_center.record_event(db, "TROLLEY", "session.open", trolley_id)
             self.send_json(201, {"session_id": session_id, "trolley_id": trolley_id,
                                  "status": "OPEN"})
             return
@@ -571,12 +719,21 @@ class Api(BaseHTTPRequestHandler):
             sid = data.get("session_id")
             if not isinstance(sid, str) or not sid or len(sid) > 64:
                 raise ApiError(400, "Kirim session_id dari sesi belanja.")
-            self.send_json(200, midtrans_qris.checkout(cursor_factory, sid, user_id))
+            with shopping_cursor(self.server.catalog_password) as db:
+                if not control_center.enabled(db, "app_checkout_enabled"):
+                    raise ApiError(503, "Checkout sementara dinonaktifkan.")
+            payment = midtrans_qris.checkout(cursor_factory, sid, user_id)
+            with shopping_cursor(self.server.catalog_password) as db:
+                control_center.record_event(db, "APP", "checkout", None, payment["id"])
+            self.send_json(200, payment)
             return
         parts = path.strip("/").split("/")
         if len(parts) == 4 and parts[:2] == ["api", "sessions"]:
             session_id, action = parts[2:]
             if action == "payments":
+                with shopping_cursor(self.server.catalog_password) as db:
+                    if not control_center.enabled(db, "app_checkout_enabled"):
+                        raise ApiError(503, "Checkout sementara dinonaktifkan.")
                 self.send_json(200, midtrans_qris.checkout(cursor_factory, session_id, user_id, data))
                 return
             with shopping_cursor(self.server.catalog_password) as db:
@@ -587,8 +744,14 @@ class Api(BaseHTTPRequestHandler):
                               "total_idr": summary["total_idr"]}
                 elif action == "close":
                     result = close_session(db, session_for_update(db, session_id, user_id), midtrans_qris.close_order)
+                    control_center.record_event(db, "TROLLEY", "session.close", result["trolley_id"])
                 elif action in ("cart", "events"):
+                    rfid_event = "rfid_uid" in data or "epc" in data
+                    if rfid_event and not control_center.enabled(db, "rfid_enabled"):
+                        raise ApiError(503, "Pemindaian RFID sementara dinonaktifkan.")
                     result = edit_cart(db, session_id, user_id, data)
+                    if rfid_event:
+                        control_center.record_event(db, "RFID", "scan", session_id, str(data.get("action", "ADD"))[:20])
                 else:
                     raise ApiError(404, "Alamat API tidak ditemukan.")
             self.send_json(200, result)
@@ -620,7 +783,15 @@ if __name__ == "__main__":
                     has_admin = False
                 if not has_admin:
                     prompt_admin(catalog)
-            cursor.execute("SELECT account_id,username,password_hash,role FROM trolley_accounts LIMIT 0")
+            cursor.execute("SELECT account_id,username,email,phone,created_at,must_change_password,password_hash,role FROM trolley_accounts LIMIT 0")
+            cursor.fetchall()
+            cursor.execute("SELECT setting_key,setting_value FROM sc_system_settings LIMIT 0")
+            cursor.fetchall()
+            cursor.execute("SELECT id FROM sc_device_tokens LIMIT 0")
+            cursor.fetchall()
+            cursor.execute("SELECT id FROM sc_component_events LIMIT 0")
+            cursor.fetchall()
+            cursor.execute("SELECT id FROM sc_audit_log LIMIT 0")
             cursor.fetchall()
             cursor.execute("SELECT product_id,rfid_tag,product_name,price,stock FROM PRODUCTS LIMIT 0")
             cursor.fetchall()

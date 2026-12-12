@@ -50,7 +50,10 @@ Semua endpoint berikut memerlukan token Bearer dari akun `admin`. Harga memakai 
 | --- | --- |
 | `POST /admin/products` | `{"rfid_tag":"TAG-001","product_name":"Nama produk","price":7500,"stock":10}`; menghasilkan produk baru (`201`) |
 | `PATCH /admin/products/{product_id}` | `{"price":8000}` untuk mengganti harga, atau `{"stock_delta":5}` / `{"stock_delta":-5}` untuk menambah atau mengurangi stok |
-| `GET /admin/payments?limit=100` | `{"summary":{"transactions":2,"revenue":15000},"payments":[...]}`; `limit` 1–500, default 100. Ringkasan mencakup seluruh transaksi `PAID`, daftar diurutkan dari yang terbaru dan memuat pelanggan, troli, status, waktu, dan rincian barang. |
+| `POST /admin/products/{product_id}/image` | `{"image_base64":"<JPEG dalam base64>"}`; admin saja, JPEG maksimal 2 MB. Gambar tersimpan sebagai berkas di VPS dan ditautkan ke ID produk. Respons berisi `image_url`. |
+| `GET /product-images/{product_id}` | Publik; mengembalikan gambar JPEG produk jika tersedia. `GET /catalog` juga mengirim `image_url` atau `null`. |
+| `GET /admin/dashboard` | Ringkasan produk dan stok, transaksi lunas, omzet tujuh hari terakhir, komposisi status, serta lima order terbaru. |
+| `GET /admin/payments?date=2026-12-12&limit=10&page=1` | Log berdasarkan tanggal transaksi WIB (`date` opsional), jumlah data per halaman 1–100, dan nomor halaman mulai 1. Respons berisi `summary.records`, `summary.transactions`, `summary.revenue`, `payments`, `page`, `limit`, `date`, dan `total_pages`. |
 
 Order yang sudah dibuat menyimpan harga pada `sc_payment_items`. Mengubah harga produk tidak mengubah nilai transaksi lama.
 | `GET /products` | `user` | `[{"product_id":1,"epc":"DUMMY-SUSU-A101","name":"Susu UHT 250 ml (Dummy)","price_idr":7500,"stock":10}]` |
@@ -212,3 +215,14 @@ Respons kesalahan aplikasi berbentuk objek dengan properti `error`. Pilih tindak
 | `409` | `{"error":"Troli sedang dipakai"}` | Muat ulang daftar troli atau keranjang sebelum mencoba kembali. |
 | `502` | `{"error":"Midtrans belum dapat dikonfirmasi. Coba lagi untuk order yang sama."}` | Ulangi checkout pada sesi yang sama setelah jeda. |
 | `503` | `{"error":"QRIS Sandbox belum dikonfigurasi pada server."}` | Hubungi pengelola backend. Gangguan MySQL juga dapat menghasilkan `503` dengan pesan tersendiri. |
+# Akun dan pusat kontrol super admin
+
+Pendaftaran pelanggan `POST /api/register` mengirim `username`, `password`, `email`, dan `phone` (awalan `0` atau `+62`). Respons berisi `account_id`; waktu pendaftaran (`created_at`) tersimpan di MySQL. `POST /api/login` mengembalikan `role`, `account_id`, dan `must_change_password`. Kata sandi disimpan sebagai hash PBKDF2, sehingga tidak dapat dibaca kembali oleh admin. `POST /api/account/change-password` menerima `current_password` dan `new_password`; token login lama dicabut setelah berhasil.
+
+Admin dan super admin dapat membaca `GET /api/admin/accounts?page=1&limit=25` dan `GET /api/admin/accounts/{account_id}/purchases`. Daftar akun mencakup ID, username, email, telepon, role, timestamp, jumlah pembelian, dan total pembayaran lunas. Super admin dapat membuat kata sandi sementara melalui `POST /api/super/accounts/{account_id}/reset-password`; nilai hanya muncul pada respons sekali dan pengguna wajib menggantinya. Endpoint ini tidak dapat mereset super admin.
+
+Khusus super admin, `GET /api/super/overview` menampilkan status komponen, troli, sesi, dan pengaturan; `POST /api/super/settings` menerima `{"key":"rfid_enabled","value":true}` (kunci lain: `app_checkout_enabled`, `trolley_sessions_enabled`, `navigation_uwb_enabled`, `app_poll_seconds`, `uwb_refresh_seconds`). Perubahan dicatat di `sc_audit_log`. `GET /api/super/audit` menampilkan 100 perubahan terbaru.
+
+Perangkat RFID/APP/TROLLEY/UWB memakai token tersendiri yang dibuat lewat `POST /api/super/device-tokens` dengan `{"component":"RFID","device_id":"esp32-01"}`. Token hanya ditampilkan satu kali. Kirim `X-Device-Token: <token>` saat `GET /api/system/config` dan `POST /api/device/heartbeat` dengan JSON `{"status":"online","detail":"opsional"}`. Token dapat dicabut lewat `POST /api/super/device-tokens/{id}/revoke`. `GET /api/super/device-tokens` hanya menampilkan metadata, tidak nilai token.
+
+Status “terhubung” memerlukan heartbeat dalam dua menit terakhir. Tim hardware dan aplikasi perlu mengirim heartbeat dan membaca konfigurasi secara berkala agar panel bisa memantau serta mengendalikan komponen yang berjalan di luar backend. Endpoint keranjang RFID, sesi troli, dan checkout sudah mematuhi sakelar backend terkait. Integrasi UWB pada perangkat harus mematuhi `navigation_uwb_enabled` dan `uwb_refresh_seconds` dari konfigurasi.

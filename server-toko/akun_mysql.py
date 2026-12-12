@@ -17,7 +17,11 @@ CREATE TABLE IF NOT EXISTS trolley_accounts (
     account_id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
     username VARCHAR(80) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL UNIQUE,
     password_hash VARCHAR(160) CHARACTER SET ascii NOT NULL,
-    role ENUM('user', 'admin') NOT NULL DEFAULT 'user'
+    email VARCHAR(254) NULL UNIQUE,
+    phone VARCHAR(32) NULL,
+    role ENUM('user', 'admin', 'super_admin') NOT NULL DEFAULT 'user',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    must_change_password TINYINT(1) NOT NULL DEFAULT 0
 ) ENGINE=InnoDB
 """
 
@@ -38,27 +42,47 @@ def password_digest(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600_000).hex()
 
 
-def insert_account(db, username, password, *, admin=False):
+def password_hash(password):
     salt = secrets.token_bytes(16)
-    stored_hash = salt.hex() + ":" + password_digest(password, salt)
-    values = (str(uuid4()), username, stored_hash)
+    return salt.hex() + ":" + password_digest(password, salt)
+
+
+def contact_details(data):
+    email = data.get("email")
+    phone = data.get("phone")
+    if not isinstance(email, str) or len(email) > 254 or not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}", email.strip()):
+        raise ValueError("Alamat email tidak valid.")
+    if not isinstance(phone, str) or not re.fullmatch(r"(?:\+62|0)[0-9]{8,14}", phone.strip()):
+        raise ValueError("Nomor telepon tidak valid. Gunakan awalan 0 atau +62.")
+    return email.strip().lower(), phone.strip()
+
+
+def insert_account(db, username, password, *, admin=False, email=None, phone=None):
+    account_id = str(uuid4())
+    stored_hash = password_hash(password)
+    values = (account_id, username, stored_hash, email, phone)
     with db.cursor() as cursor:
         if admin:
-            cursor.execute("INSERT INTO trolley_accounts (account_id,username,password_hash,role) VALUES (%s,%s,%s,'admin')", values)
+            cursor.execute("INSERT INTO trolley_accounts (account_id,username,password_hash,email,phone,role) VALUES (%s,%s,%s,%s,%s,'admin')", values)
         else:
-            cursor.execute("INSERT INTO trolley_accounts (account_id,username,password_hash) VALUES (%s,%s,%s)", values)
+            cursor.execute("INSERT INTO trolley_accounts (account_id,username,password_hash,email,phone) VALUES (%s,%s,%s,%s,%s)", values)
     db.commit()
+    return account_id
 
 
 def authenticate(db, username, password):
     with db.cursor(dictionary=True) as cursor:
-        cursor.execute("SELECT account_id,username,password_hash,role FROM trolley_accounts WHERE username=%s", (username,))
+        cursor.execute("SELECT account_id,username,email,phone,created_at,must_change_password,password_hash,role FROM trolley_accounts WHERE username=%s", (username,))
         account = cursor.fetchone()
     stored = account.pop("password_hash") if account else "00" * 16 + ":" + "00" * 32
-    salt, expected = stored.split(":", 1)
-    if hmac.compare_digest(password_digest(password, bytes.fromhex(salt)), expected):
+    if verify_password(stored, password):
         return account
     return None
+
+
+def verify_password(stored, password):
+    salt, expected = stored.split(":", 1)
+    return hmac.compare_digest(password_digest(password, bytes.fromhex(salt)), expected)
 
 
 def prompt_admin(db):

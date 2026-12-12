@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6f8fb">
+<title>Smart Trolley | Belanja</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+<aside class="sidebar" aria-label="Navigasi pelanggan">
+ <div class="brand"><span class="brand-mark" aria-hidden="true">S</span><span>Smart Trolley<small>Belanja mudah</small></span></div>
+ <nav aria-label="Bagian halaman"><div class="nav-label">MENU</div><a class="nav-link active" href="#account">Akun</a><a id="nav-catalog" class="nav-link" href="#catalog-section" hidden>Katalog</a><a id="nav-shopping" class="nav-link" href="#shopping" hidden>Belanja</a><button id="nav-logout" class="nav-link nav-logout" type="button" hidden>Keluar dari akun</button></nav>
+ <div class="side-tip"><strong>Pembayaran QRIS</strong>Status pembayaran diperiksa otomatis setelah checkout.</div>
+</aside>
+<div class="main">
+<header class="topbar"><div class="breadcrumbs">Smart Trolley / <b>Belanja</b></div><div class="system-status">Sistem aktif</div></header>
+<main class="shell">
+ <header class="intro"><div><div class="eyebrow">SMART CASHIER</div><h1>Belanja dengan troli pintar</h1><p>Pilih troli, tambah produk, lalu bayar dengan QRIS.</p></div></header>
+ <div class="workspace">
+  <section id="account" class="panel"><div class="panel-head"><div><div class="panel-kicker">AKUN</div><h2 id="auth-title">Masuk ke akun</h2><p class="panel-copy">Admin akan diarahkan ke dashboard setelah login.</p></div></div>
+   <form id="auth-form"><div class="form-grid"><label>Username<input name="username" required minlength="3" maxlength="80" autocomplete="username" autocapitalize="none" spellcheck="false"></label><label>Kata sandi<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label><label id="email-field" hidden>Email<input name="email" type="email" maxlength="254" autocomplete="email"></label><label id="phone-field" hidden>Nomor telepon<input name="phone" type="tel" maxlength="18" autocomplete="tel" placeholder="08… atau +62…"></label></div><div class="form-actions"><button id="submit-auth" type="submit">Masuk</button><button id="switch-mode" type="button">Daftar akun pelanggan</button></div></form><p id="auth-message" class="feedback" role="status"></p><button id="logout" type="button" hidden>Keluar dari akun</button>
+  </section>
+  <section id="catalog-section" class="panel" hidden><div class="panel-head"><div><div class="panel-kicker">KATALOG</div><h2>Produk tersedia</h2><p class="panel-copy">Harga dan stok terbaru dari database.</p></div><div class="panel-action"><button id="reload-catalog" type="button">Muat ulang</button></div></div><div id="catalog" class="data-list" aria-live="polite"></div></section>
+  <div id="shopping" class="content-grid" hidden>
+   <section class="panel wide"><div class="panel-head"><div><div class="panel-kicker">LANGKAH 1</div><h2>Pilih troli</h2><p class="panel-copy">Mulai sesi untuk menambahkan produk ke keranjang.</p></div></div><div class="control-row"><select id="trolley" aria-label="Nomor troli" disabled></select><button id="start" disabled>Mulai sesi</button><button id="return" disabled>Kembalikan troli</button></div></section>
+   <section class="panel"><div class="panel-head"><div><div class="panel-kicker">LANGKAH 2</div><h2>Pilih produk</h2></div></div><div id="products" class="data-list"></div></section>
+   <section class="panel"><div class="panel-head"><div><div class="panel-kicker">LANGKAH 3</div><h2>Keranjang &amp; QRIS</h2></div></div><div id="result" class="data-list" aria-live="polite">Masuk untuk memulai belanja.</div></section>
+   <section id="history-section" class="panel wide" hidden><div class="panel-head"><div><div class="panel-kicker">RIWAYAT</div><h2>Transaksi saya</h2></div><div class="panel-action"><button id="refresh-history" type="button">Muat ulang</button></div></div><div id="history" class="data-list" aria-live="polite"></div></section>
+  </div>
+ </div><footer class="footer">Smart Trolley · Belanja</footer>
+</main>
+</div>
+</div>
+<script src="/app.js" defer></script>
+</body>
+</html>
