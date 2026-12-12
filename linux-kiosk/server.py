@@ -258,6 +258,31 @@ class Handler(SimpleHTTPRequestHandler):
             pass
 
     def do_GET(self):
+        image_match = re.fullmatch(r'/api/shop/product-images/([1-9][0-9]{0,9})(?:\?v=([0-9]{1,24}))?', self.path)
+        if image_match:
+            try:
+                base = os.environ.get('SMARTMARKET_SHOP_URL', DEFAULT_SHOP).rstrip('/')
+                parsed = urlsplit(base)
+                if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
+                    raise ValueError('Invalid shop URL')
+                upstream = base + '/api/product-images/' + image_match.group(1)
+                if image_match.group(2):
+                    upstream += '?v=' + image_match.group(2)
+                with build_opener(ProxyHandler({}), NoShopRedirects()).open(Request(upstream), timeout=8) as response:
+                    if response.headers.get_content_type() != 'image/jpeg':
+                        raise ValueError('Invalid image type')
+                    image = response.read(2_000_001)
+                    if len(image) > 2_000_000:
+                        raise ValueError('Image too large')
+                self.send_response(200)
+                self.send_header('Content-Type', 'image/jpeg')
+                self.send_header('Cache-Control', 'public, max-age=3600')
+                self.send_header('Content-Length', str(len(image)))
+                self.end_headers()
+                self.wfile.write(image)
+            except (HTTPError, URLError, OSError, TimeoutError, ValueError):
+                self.json_response({'error': 'Gambar produk tidak tersedia'}, 503)
+            return
         if self.path == "/api/position":
             try:
                 self.json_response({"connected": True, "state": read_uwb()})

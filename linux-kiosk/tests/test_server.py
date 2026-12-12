@@ -160,6 +160,26 @@ class ServerTests(unittest.TestCase):
             urlopen(self.base + '/api/shop/catalog')
         self.assertEqual(result.exception.code, 401)
 
+    def test_product_image_proxy_restricts_path_and_preserves_version(self):
+        class FakeResponse:
+            headers = __import__('email.message', fromlist=['Message']).Message()
+            headers['Content-Type'] = 'image/jpeg'
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self, size): return b'jpeg-test'
+        class FakeOpener:
+            def open(self, request, timeout):
+                self.url = request.full_url
+                return FakeResponse()
+        opener = FakeOpener()
+        with patch.object(kiosk, 'build_opener', return_value=opener):
+            with urlopen(self.base + '/api/shop/product-images/4?v=123') as response:
+                self.assertEqual(response.read(), b'jpeg-test')
+                self.assertEqual(response.headers.get_content_type(), 'image/jpeg')
+        self.assertTrue(opener.url.endswith('/api/product-images/4?v=123'))
+        with self.assertRaises(HTTPError):
+            urlopen(self.base + '/api/shop/product-images/4?url=https://other.example')
+
     def test_pairing_keeps_device_secret_private_and_installs_only_the_approved_token(self):
         original_token = kiosk.SHOP_TOKEN
         kiosk.SHOP_TOKEN = 'kiosk-token'
