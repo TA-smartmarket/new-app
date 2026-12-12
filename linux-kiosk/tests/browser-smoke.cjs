@@ -15,6 +15,9 @@ async function main() {
   function send(method,params={}){return new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));});}
   async function evaluate(expression){const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw Error(result.exceptionDetails.text);return result.result.value;}
   await send('Page.enable'); await send('Runtime.enable');
+  // Isolate layout tests from the live shop service and never create a real pairing.
+  const fixture=fs.readFileSync('web/images/login-test-qr.png').toString('base64');
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const real=window.fetch;window.fetch=(url,...args)=>String(url)==='/api/pair/start'?Promise.resolve(new Response(JSON.stringify({image:${JSON.stringify(fixture)},expires_in:120}),{status:200,headers:{'Content-Type':'application/json'}})):String(url)==='/api/pair/check'?Promise.resolve(new Response(JSON.stringify({pending:true}),{status:200,headers:{'Content-Type':'application/json'}})):real(url,...args)})()`});
   await send('Page.reload', {ignoreCache:true});
   await new Promise(r=>setTimeout(r,3200));
   assert.equal(await evaluate(`!!document.querySelector('#welcome #start-shopping')`),true,'guest option visible');

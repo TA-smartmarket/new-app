@@ -29,13 +29,14 @@ async function startPairing(){
  try{
   const response=await fetch('/api/pair/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const body=await response.json();if(!response.ok)throw Error(body.error||'QR unavailable');
   if(generation!==pairGeneration||!welcome.isConnected)return;qr.src='data:image/png;base64,'+body.image;qr.hidden=false;status.textContent='Scan with the Smart Market app';
-  const expires=Date.now()+body.expires_in*1000;
+  // Refresh before the server deadline to account for network and rendering delay.
+  const expires=Date.now()+Math.max(1,body.expires_in-10)*1000;
   while(generation===pairGeneration&&welcome.isConnected&&Date.now()<expires){
-   await new Promise(resolve=>setTimeout(resolve,2500));if(!welcome.isConnected||generation!==pairGeneration)return;
+   await new Promise(resolve=>setTimeout(resolve,2500));if(!welcome.isConnected||generation!==pairGeneration)return;if(Date.now()>=expires)break;
    const check=await fetch('/api/pair/check',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const result=await check.json();if(!check.ok)throw Error(result.error||'Unable to connect');
    if(result.pending===false){status.textContent='Account connected';resetShop();state.shopConnected=true;await loadShop();render();welcome.remove();main.focus({preventScroll:true});return;}
   }
-  if(welcome.isConnected)throw Error('QR expired. Generate a new one.');
+  if(welcome.isConnected){startPairing();return;}
  }catch(error){if(generation!==pairGeneration||!welcome.isConnected)return;qr.hidden=true;status.textContent=error.message||'QR unavailable';retry.hidden=false;}
 }
 document.querySelector('#pair-retry').addEventListener('click',startPairing);
