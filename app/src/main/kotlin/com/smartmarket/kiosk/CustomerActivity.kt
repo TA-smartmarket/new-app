@@ -121,17 +121,28 @@ class CustomerActivity : AppCompatActivity() {
     private fun request(path: String, body: JSONObject? = null, done: (String?, String?) -> Unit) {
         val url = base + path
         if (!url.startsWith("https://")) { done(null, "Use an HTTPS server address."); return }
+        val requestToken = token
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 try {
                     val builder = Request.Builder().url(url)
-                    token?.let { builder.header("Authorization", "Bearer $it") }
+                    requestToken?.let { builder.header("Authorization", "Bearer $it") }
                     if (body != null) builder.post(body.toString().toRequestBody("application/json".toMediaType()))
                     client.newCall(builder.build()).execute().use { response ->
                         val data = response.body?.string().orEmpty()
-                        if (response.isSuccessful) Pair(data, null) else Pair(null, "Server error (${response.code}). Check your details or server connection.")
+                        if (response.isSuccessful) Pair(data, null) else if (response.code == 401 && requestToken != null) Pair(null, "SESSION_EXPIRED") else Pair(null, "Server error (${response.code}). Check your details or server connection.")
                     }
                 } catch (e: Exception) { Pair(null, "Cannot connect to the server. Check the server address and network.") }
+            }
+            if (result.second == "SESSION_EXPIRED") {
+                // Hanya keluarkan sesi yang ditolak, bukan sesi baru yang mungkin sudah dibuat.
+                if (token == requestToken) {
+                    token = null
+                    name = ""
+                    showAuth(false)
+                    Toast.makeText(this@CustomerActivity, "Your session expired. Please sign in again.", Toast.LENGTH_LONG).show()
+                }
+                return@launch
             }
             done(result.first, result.second)
         }
