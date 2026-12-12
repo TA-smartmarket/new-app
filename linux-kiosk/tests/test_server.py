@@ -160,6 +160,34 @@ class ServerTests(unittest.TestCase):
             urlopen(self.base + '/api/shop/catalog')
         self.assertEqual(result.exception.code, 401)
 
+    def test_pairing_keeps_device_secret_private_and_installs_only_the_approved_token(self):
+        original_token = kiosk.SHOP_TOKEN
+        kiosk.SHOP_TOKEN = 'kiosk-token'
+        kiosk.PAIR_CURRENT = None
+        pair = {'id': 'a' * 43, 'phone_code': 'b' * 43, 'device_code': 'c' * 43, 'expires_in': 120}
+        def upstream(path, method='GET', data=None):
+            if path == '/trolleys': return []
+            if path == '/pairing/create': return pair
+            if path == '/pairing/take':
+                self.assertEqual(data['device_code'], pair['device_code'])
+                return {'pending': False, 'token': 'customer-token'}
+            self.fail('Unexpected API path')
+        def post(path):
+            request = Request(self.base + path, data=b'{}', headers={'Origin': self.base, 'Content-Type': 'application/json'}, method='POST')
+            with urlopen(request) as response: return json.load(response)
+        try:
+            with patch.object(kiosk, 'shop_request', side_effect=upstream), patch.object(kiosk, 'pairing_qr', return_value='test-png') as qr:
+                response = post('/api/pair/start')
+                self.assertEqual(response['image'], 'test-png')
+                self.assertNotIn('device_code', response)
+                self.assertNotIn(pair['device_code'], qr.call_args.args[0])
+                self.assertFalse(post('/api/pair/check')['pending'])
+                self.assertEqual(kiosk.SHOP_TOKEN, 'customer-token')
+                self.assertIsNone(kiosk.PAIR_CURRENT)
+        finally:
+            kiosk.SHOP_TOKEN = original_token
+            kiosk.PAIR_CURRENT = None
+
     def test_checkout_only_for_valid_session_and_explicit_post(self):
         kiosk.SHOP_TOKEN = 'fake-test-token'
         try:

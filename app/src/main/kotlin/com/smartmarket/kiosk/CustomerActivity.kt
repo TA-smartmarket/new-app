@@ -15,6 +15,8 @@ import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,6 +43,24 @@ class CustomerActivity : AppCompatActivity() {
     private var page = "Products"
     private val refreshHandler = Handler(Looper.getMainLooper())
     private var pageGeneration = 0
+    private val qrScanner = registerForActivityResult(ScanContract()) { result ->
+        val payload = result.contents ?: return@registerForActivityResult
+        val parts = payload.split(':')
+        if (parts.size != 4 || parts[0] != "smartmarket" || parts[1] != "1" || !parts[2].matches(Regex("[A-Za-z0-9_-]{43}")) || !parts[3].matches(Regex("[A-Za-z0-9_-]{43}"))) {
+            Toast.makeText(this, "This is not a valid trolley QR code.", Toast.LENGTH_LONG).show()
+            return@registerForActivityResult
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Connect this trolley?")
+            .setMessage("The trolley will use your signed-in account. Only scan the QR shown on your trolley.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Connect") { _, _ ->
+                request("/api/pairing/approve", JSONObject().put("id",parts[2]).put("phone_code",parts[3])) { data,error ->
+                    Toast.makeText(this, if(data != null) "Request approved. Check the trolley screen to finish connecting." else error ?: "Unable to connect trolley.", Toast.LENGTH_LONG).show()
+                    if (data != null) showCart()
+                }
+            }.show()
+    }
     private val prefs by lazy { getSharedPreferences("customer_settings", MODE_PRIVATE) }
     private val base: String get() = prefs.getString("server", "https://103-155-224-184.sslip.io")!!.trimEnd('/')
 
@@ -142,6 +162,7 @@ class CustomerActivity : AppCompatActivity() {
     private fun showCart() {
         clear("Your cart", "Your trolley items will appear here when your account is connected to a trolley.")
         if (token == null) { card("Sign in to view your cart", "Use the same account as your trolley."); content.addView(button("Sign in") { showAuth(false) }); return }
+        content.addView(button("Scan trolley QR") { qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the QR on your trolley").setBeepEnabled(false)) }); space(16)
         val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; content.addView(area)
         val generation = pageGeneration
         fun loadCart() {

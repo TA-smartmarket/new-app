@@ -69,6 +69,7 @@ dependencies {
     // Networking (UWB positioning polling; REST only, no Retrofit needed)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     // Unit tests
     testImplementation("junit:junit:4.13.2")

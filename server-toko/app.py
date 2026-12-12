@@ -14,6 +14,7 @@ from mysql.connector import Error, IntegrityError
 from mysql.connector.errorcode import ER_DUP_ENTRY, ER_NO_SUCH_TABLE
 from akun_mysql import SCHEMA, authenticate, credentials, insert_account, prompt_admin
 import midtrans_qris
+from pairing import PairingStore, PairingError
 from keranjang import ApiError, cart, close_session, edit_cart, reset_trolley, session_for_update
 from cek_mysql import app_password, connect_mysql
 
@@ -23,6 +24,7 @@ TOKEN_LIFETIME = 12 * 60 * 60
 LOGIN_FAILURES = {}
 LOGIN_WINDOW = 15 * 60
 LOGIN_LIMIT = 10
+PAIRINGS = PairingStore()
 
 
 @contextmanager
@@ -337,6 +339,27 @@ class Api(BaseHTTPRequestHandler):
         identity = self.signed_in_user()
         if not identity:
             self.send_json(401, {"error": "Login terlebih dahulu"})
+            return
+        if path in ("/api/pairing/create", "/api/pairing/approve", "/api/pairing/take"):
+            if identity.get("role") != "user":
+                self.send_json(403, {"error": "Akun pelanggan diperlukan"})
+                return
+            try:
+                if path == "/api/pairing/create":
+                    self.send_json(201, PAIRINGS.create())
+                elif path == "/api/pairing/approve":
+                    PAIRINGS.approve(data.get("id"), data.get("phone_code"), identity)
+                    self.send_json(200, {"approved": True})
+                else:
+                    paired = PAIRINGS.take(data.get("id"), data.get("device_code"))
+                    if paired is None:
+                        self.send_json(200, {"pending": True})
+                    else:
+                        delegated = secrets.token_urlsafe(32)
+                        TOKENS[delegated] = (paired, time.monotonic() + TOKEN_LIFETIME)
+                        self.send_json(200, {"pending": False, "token": delegated})
+            except PairingError:
+                self.send_json(400, {"error": "Pairing tidak valid, telah dipakai, atau kedaluwarsa"})
             return
         if path == "/api/logout":
             TOKENS.pop(self.headers["Authorization"].partition(" ")[2], None)

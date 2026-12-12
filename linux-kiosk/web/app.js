@@ -21,6 +21,26 @@ let keyboardTarget=null, keyboardEnabled=matchMedia('(pointer: coarse)').matches
 const rupiah = n => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
 const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+// The kiosk holds the device secret locally. The QR contains only the one-use phone code.
+let pairGeneration=0;
+async function startPairing(){
+ const welcome=document.querySelector('#welcome'),status=document.querySelector('#pair-status'),qr=document.querySelector('#pair-qr'),retry=document.querySelector('#pair-retry');
+ if(!welcome)return;const generation=++pairGeneration;qr.hidden=true;retry.hidden=true;status.textContent='Preparing QR code...';
+ try{
+  const response=await fetch('/api/pair/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const body=await response.json();if(!response.ok)throw Error(body.error||'QR unavailable');
+  if(generation!==pairGeneration||!welcome.isConnected)return;qr.src='data:image/png;base64,'+body.image;qr.hidden=false;status.textContent='Scan with the Smart Market app';
+  const expires=Date.now()+body.expires_in*1000;
+  while(generation===pairGeneration&&welcome.isConnected&&Date.now()<expires){
+   await new Promise(resolve=>setTimeout(resolve,2500));if(!welcome.isConnected||generation!==pairGeneration)return;
+   const check=await fetch('/api/pair/check',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const result=await check.json();if(!check.ok)throw Error(result.error||'Unable to connect');
+   if(result.pending===false){status.textContent='Account connected';resetShop();state.shopConnected=true;await loadShop();render();welcome.remove();main.focus({preventScroll:true});return;}
+  }
+  if(welcome.isConnected)throw Error('QR expired. Generate a new one.');
+ }catch(error){if(generation!==pairGeneration||!welcome.isConnected)return;qr.hidden=true;status.textContent=error.message||'QR unavailable';retry.hidden=false;}
+}
+document.querySelector('#pair-retry').addEventListener('click',startPairing);
+window.addEventListener('load',startPairing);
+
 function shortestPath(start, end) {
   if (!(start in nodes) || !(end in nodes)) return [];
   const dist = Object.fromEntries(Object.keys(nodes).map(n => [n,Infinity]));

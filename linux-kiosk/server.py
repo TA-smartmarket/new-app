@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import io
 import json
 import math
 import os
 import re
 import secrets
 import stat
+import subprocess
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +29,21 @@ TTY_AUTOSTART = CONFIG_HOME / "smart-market" / "tty-autostart"
 SHOP_CREDENTIALS = CONFIG_HOME / "smart-market" / "shop-credentials.json"
 SHOP_TOKEN = None  # Access tokens live only in memory.
 SHOP_LOCK = threading.Lock()
+PAIR_LOCK = threading.Lock()
+PAIR_CURRENT = None
+
+
+def pairing_qr(payload):
+    """Create a QR image locally; only the phone code is embedded."""
+    try:
+        import qrcode
+        image = qrcode.make(payload)
+        out = io.BytesIO()
+        image.save(out, format='PNG')
+        return base64.b64encode(out.getvalue()).decode('ascii')
+    except ImportError:
+        result = subprocess.run(['qrencode', '-t', 'PNG', '-o', '-', '-s', '6', '-m', '4'], input=payload.encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5, check=True)
+        return base64.b64encode(result.stdout).decode('ascii')
 
 
 class NoShopRedirects(HTTPRedirectHandler):
@@ -291,6 +309,8 @@ class Handler(SimpleHTTPRequestHandler):
         hostname = host.rsplit(":", 1)[0]
         if hostname not in ("localhost", "127.0.0.1") or origin not in (f"http://{host}", f"https://{host}") or self.headers.get_content_type() != "application/json":
             return self.json_response({"error": "Invalid origin"}, 403)
+        if self.path in ('/api/pair/start', '/api/pair/check'):
+            return self.pair_post()
         if self.path.startswith('/api/shop/'):
             return self.shop_post()
         if self.path != "/api/autostart":
@@ -317,6 +337,55 @@ class Handler(SimpleHTTPRequestHandler):
             self.json_response({"autostart": enabled})
         except (ValueError, OSError, json.JSONDecodeError):
             self.json_response({"error": "Tidak dapat mengubah pengaturan"}, 400)
+
+    def pair_post(self):
+        global PAIR_CURRENT, SHOP_TOKEN
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= 256 or not isinstance(json.loads(self.rfile.read(length)), dict):
+                raise ValueError('Invalid request')
+            with PAIR_LOCK:
+                if self.path == '/api/pair/start':
+                    with SHOP_LOCK:
+                        initial_token = SHOP_TOKEN
+                    trolleys = shop_request('/trolleys')
+                    if not isinstance(trolleys, list) or any(t.get('my_session') for t in trolleys if isinstance(t, dict)):
+                        return self.json_response({'error': 'Return the active trolley before switching accounts.'}, 409)
+                    created = shop_request('/pairing/create', 'POST', {})
+                    pair_id, phone_code, device_code = (created.get(k) for k in ('id','phone_code','device_code'))
+                    if not all(isinstance(v, str) and re.fullmatch(r'[A-Za-z0-9_-]{43}', v) for v in (pair_id,phone_code,device_code)):
+                        raise ValueError('Invalid pairing response')
+                    image = pairing_qr('smartmarket:1:' + pair_id + ':' + phone_code)
+                    with SHOP_LOCK:
+                        if SHOP_TOKEN != initial_token:
+                            raise ValueError('Account changed')
+                    PAIR_CURRENT = {'id': pair_id, 'device_code': device_code, 'token': initial_token, 'expires': time.monotonic() + min(int(created.get('expires_in', 120)), 120)}
+                    return self.json_response({'image': image, 'expires_in': 120})
+                if not PAIR_CURRENT or PAIR_CURRENT['expires'] <= time.monotonic():
+                    PAIR_CURRENT = None
+                    return self.json_response({'error': 'QR expired. Generate a new one.'}, 400)
+                with SHOP_LOCK:
+                    if SHOP_TOKEN != PAIR_CURRENT['token']:
+                        PAIR_CURRENT = None
+                        return self.json_response({'error': 'Account changed. Generate a new QR.'}, 409)
+                trolleys = shop_request('/trolleys')
+                if any(t.get('my_session') for t in trolleys if isinstance(t, dict)):
+                    PAIR_CURRENT = None
+                    return self.json_response({'error': 'An active trolley session prevents account switching.'}, 409)
+                result = shop_request('/pairing/take', 'POST', {'id': PAIR_CURRENT['id'], 'device_code': PAIR_CURRENT['device_code']})
+                if result.get('pending') is True:
+                    return self.json_response({'pending': True})
+                delegated = result.get('token')
+                if not isinstance(delegated, str) or not delegated:
+                    raise ValueError('Invalid pairing result')
+                with SHOP_LOCK:
+                    if SHOP_TOKEN != PAIR_CURRENT['token']:
+                        raise ValueError('Account changed')
+                    SHOP_TOKEN = delegated
+                PAIR_CURRENT = None
+                return self.json_response({'pending': False})
+        except (OSError, ValueError, PermissionError, URLError, subprocess.SubprocessError, json.JSONDecodeError, AttributeError):
+            return self.json_response({'error': 'Unable to connect. Check the shop server and try again.'}, 503)
 
     def shop_post(self):
         global SHOP_TOKEN
