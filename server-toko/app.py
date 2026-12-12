@@ -1,9 +1,13 @@
 import argparse
+import base64
+import binascii
 import json
+import os
 import secrets
+import tempfile
 import time
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from functools import wraps
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +23,7 @@ from keranjang import ApiError, cart, close_session, edit_cart, reset_trolley, s
 from cek_mysql import app_password, connect_mysql
 
 ROOT = Path(__file__).resolve().parent
+IMAGE_DIR = ROOT / "product_images"
 TOKENS = {}
 TOKEN_LIFETIME = 12 * 60 * 60
 LOGIN_FAILURES = {}
@@ -59,9 +64,74 @@ def handle_database_errors(method):
 def json_value(value):
     if isinstance(value, datetime):
         return value.isoformat(sep=" ")
+    if isinstance(value, date):
+        return value.isoformat()
     if isinstance(value, Decimal) and value == value.to_integral_value():
         return int(value)
     raise TypeError(f"Tipe JSON tidak didukung: {type(value).__name__}")
+
+
+def product_image_url(product_id):
+    image = IMAGE_DIR / f"{int(product_id)}.jpg"
+    return f"/api/product-images/{int(product_id)}?v={image.stat().st_mtime_ns}" if image.is_file() else None
+
+
+def valid_jpeg(raw):
+    if not raw.startswith(b"\xff\xd8\xff") or not raw.endswith(b"\xff\xd9"):
+        return False
+    index = 2
+    has_dimensions = False
+    sof_markers = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+    while index < len(raw) - 2:
+        if raw[index] != 0xFF:
+            return False
+        while index < len(raw) and raw[index] == 0xFF:
+            index += 1
+        if index >= len(raw):
+            return False
+        marker = raw[index]
+        index += 1
+        if marker in (0x01, *range(0xD0, 0xD8)):
+            continue
+        if index + 2 > len(raw):
+            return False
+        length = int.from_bytes(raw[index:index + 2], "big")
+        if length < 2 or index + length > len(raw):
+            return False
+        if marker in sof_markers:
+            if length < 7:
+                return False
+            height = int.from_bytes(raw[index + 3:index + 5], "big")
+            width = int.from_bytes(raw[index + 5:index + 7], "big")
+            has_dimensions = 0 < width <= 4096 and 0 < height <= 4096 and width * height <= 16_000_000
+        if marker == 0xDA:
+            return has_dimensions
+        index += length
+    return False
+
+
+def payment_filter(query):
+    limit_text = query.get("limit", ["25"])[0]
+    page_text = query.get("page", ["1"])[0]
+    date_text = query.get("date", [""])[0]
+    if not limit_text.isdigit() or not 1 <= int(limit_text) <= 100:
+        raise ApiError(400, "Jumlah data per halaman harus 1–100.")
+    if not page_text.isdigit() or not 1 <= int(page_text) <= 100000:
+        raise ApiError(400, "Nomor halaman tidak valid.")
+    params = []
+    where = ""
+    if date_text:
+        try:
+            selected = date.fromisoformat(date_text)
+            if selected.isoformat() != date_text:
+                raise ValueError()
+        except ValueError:
+            raise ApiError(400, "Tanggal harus berformat YYYY-MM-DD.") from None
+        start = datetime.combine(selected, datetime.min.time(), timezone(timedelta(hours=7)))
+        start_utc = start.astimezone(timezone.utc).replace(tzinfo=None)
+        where = " WHERE p.created_at >= %s AND p.created_at < %s"
+        params = [start_utc, start_utc + timedelta(days=1)]
+    return int(limit_text), int(page_text), date_text, where, params
 
 
 class Api(BaseHTTPRequestHandler):
@@ -76,7 +146,7 @@ class Api(BaseHTTPRequestHandler):
         row = db.fetchone()
         if not row:
             raise ApiError(404, "Produk tidak ditemukan.")
-        return dict(row)
+        return dict(row, image_url=product_image_url(product_id))
 
     def require_admin(self):
         identity = self.signed_in_user()
@@ -133,7 +203,9 @@ class Api(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", 0))
         except ValueError:
             raise ValueError("Panjang data tidak valid") from None
-        if not 0 <= size <= (65536 if urlparse(self.path).path == "/api/payment/webhook" else 4096):
+        path = urlparse(self.path).path
+        max_size = 2_800_000 if path.startswith("/api/admin/products/") and path.endswith("/image") else (65536 if path == "/api/payment/webhook" else 4096)
+        if not 0 <= size <= max_size:
             raise ValueError("Data terlalu besar")
         data = json.loads(self.rfile.read(size) or b"{}")
         if not isinstance(data, dict):
@@ -153,11 +225,16 @@ class Api(BaseHTTPRequestHandler):
     @handle_database_errors
     def do_GET(self):
         path = urlparse(self.path).path
-        if path in ("/", "/style.css", "/app.js"):
+        if path in ("/", "/style.css", "/app.js", "/admin/dashboard", "/admin/inventory", "/admin/bookkeeping", "/admin.css", "/admin.js"):
             filename, content_type = {
                 "/": ("index.html", "text/html; charset=utf-8"),
                 "/style.css": ("style.css", "text/css; charset=utf-8"),
                 "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                "/admin/dashboard": ("admin-dashboard.html", "text/html; charset=utf-8"),
+                "/admin/inventory": ("admin-inventory.html", "text/html; charset=utf-8"),
+                "/admin/bookkeeping": ("admin-bookkeeping.html", "text/html; charset=utf-8"),
+                "/admin.css": ("admin.css", "text/css; charset=utf-8"),
+                "/admin.js": ("admin.js", "text/javascript; charset=utf-8"),
             }[path]
             page = (ROOT / filename).read_bytes()
             self.send_response(200)
@@ -165,33 +242,71 @@ class Api(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(page)))
             self.send_header("Cache-Control", "no-store")
             self.security_headers()
-            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src https://api.sandbox.midtrans.com https://api.midtrans.com https://api.sandbox.veritrans.co.id; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://api.sandbox.midtrans.com https://api.midtrans.com https://api.sandbox.veritrans.co.id; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(page)
             return
         if path == "/api/health":
             self.send_json(200, {"status": "ok"})
             return
+        if path.startswith("/api/product-images/") and path.count("/") == 3:
+            product_id = path.rsplit("/", 1)[-1]
+            if not product_id.isdigit() or int(product_id) < 1:
+                raise ApiError(404, "Gambar tidak ditemukan.")
+            image = IMAGE_DIR / f"{int(product_id)}.jpg"
+            if not image.is_file():
+                raise ApiError(404, "Gambar tidak ditemukan.")
+            body = image.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.security_headers()
+            self.end_headers()
+            self.wfile.write(body)
+            return
         identity = self.signed_in_user()
         if not identity:
             self.send_json(401, {"error": "Login terlebih dahulu"})
             return
+        if path == "/api/admin/dashboard":
+            self.require_admin()
+            with shopping_cursor(self.server.catalog_password) as db:
+                db.execute("SELECT COUNT(*) AS products,COALESCE(SUM(stock),0) AS units,COALESCE(SUM(stock <= 5),0) AS low_stock FROM PRODUCTS")
+                inventory = dict(db.fetchone())
+                db.execute("SELECT COUNT(*) AS transactions,COALESCE(SUM(total_idr),0) AS revenue FROM sc_payments WHERE status='PAID'")
+                sales = dict(db.fetchone())
+                db.execute("SELECT status,COUNT(*) AS total FROM sc_payments GROUP BY status")
+                statuses = {row["status"]: row["total"] for row in db.fetchall()}
+                db.execute("""SELECT DATE(created_at) AS day,COALESCE(SUM(total_idr),0) AS revenue
+                    FROM sc_payments WHERE status='PAID' AND created_at >= UTC_DATE() - INTERVAL 6 DAY
+                    GROUP BY DATE(created_at) ORDER BY day""")
+                daily = db.fetchall()
+                db.execute("""SELECT p.id,p.total_idr,p.status,p.created_at,a.username AS customer
+                    FROM sc_payments p JOIN sc_sessions s ON s.id=p.session_id
+                    LEFT JOIN trolley_accounts a ON a.account_id=s.user_id
+                    ORDER BY p.created_at DESC,p.id DESC LIMIT 5""")
+                recent = db.fetchall()
+            self.send_json(200, {"inventory": inventory, "sales": sales,
+                                 "statuses": statuses, "daily": daily, "recent": recent})
+            return
         if path == "/api/admin/payments":
             self.require_admin()
             query = parse_qs(urlparse(self.path).query)
-            limit_text = query.get("limit", ["100"])[0]
-            if not limit_text.isdigit() or not 1 <= int(limit_text) <= 500:
-                raise ApiError(400, "Limit harus antara 1 dan 500.")
+            limit, page, selected_date, where, params = payment_filter(query)
             with shopping_cursor(self.server.catalog_password) as db:
-                db.execute("SELECT COUNT(*) AS transactions,COALESCE(SUM(total_idr),0) AS revenue FROM sc_payments WHERE status='PAID'")
+                db.execute("""SELECT COUNT(*) AS records,
+                    COALESCE(SUM(CASE WHEN p.status='PAID' THEN 1 ELSE 0 END),0) AS transactions,
+                    COALESCE(SUM(CASE WHEN p.status='PAID' THEN p.total_idr ELSE 0 END),0) AS revenue
+                    FROM sc_payments p""" + where, params)
                 summary = dict(db.fetchone())
                 db.execute("""
                     SELECT p.id,s.trolley_id,a.username AS customer,p.jumlah_barang,p.total_idr,
                            p.status,p.created_at,p.paid_at
                     FROM sc_payments p JOIN sc_sessions s ON s.id=p.session_id
                     LEFT JOIN trolley_accounts a ON a.account_id=s.user_id
-                    ORDER BY p.created_at DESC,p.id DESC LIMIT %s
-                """, (int(limit_text),))
+                """ + where + " ORDER BY p.created_at DESC,p.id DESC LIMIT %s OFFSET %s",
+                           params + [limit, (page - 1) * limit])
                 payments = db.fetchall()
                 if payments:
                     ids = [p["id"] for p in payments]
@@ -201,7 +316,9 @@ class Api(BaseHTTPRequestHandler):
                     for item in db.fetchall():
                         grouped.setdefault(item["payment_id"], []).append(dict(item))
                     payments = [dict(p, items=grouped.get(p["id"], [])) for p in payments]
-            self.send_json(200, {"summary": summary, "payments": payments})
+            self.send_json(200, {"summary": summary, "payments": payments,
+                                 "page": page, "limit": limit, "date": selected_date,
+                                 "total_pages": max(1, (summary["records"] + limit - 1) // limit)})
             return
         if path == "/api/catalog":
             catalog_password = getattr(self.server, "catalog_password", None)
@@ -218,6 +335,7 @@ class Api(BaseHTTPRequestHandler):
                     for product in products:
                         if isinstance(product["price"], Decimal):
                             product["price"] = float(product["price"])
+                        product["image_url"] = product_image_url(product["product_id"])
             except Error:
                 self.send_json(503, {"error": "Katalog gagal dibaca. Periksa tunnel SSH dan login MySQL."})
                 return
@@ -285,6 +403,8 @@ class Api(BaseHTTPRequestHandler):
     @handle_database_errors
     def do_POST(self):
         path = urlparse(self.path).path
+        if path.startswith("/api/admin/products/") and path.endswith("/image"):
+            self.require_admin()
         try:
             data = self.input_json()
         except (ValueError, json.JSONDecodeError):
@@ -364,6 +484,37 @@ class Api(BaseHTTPRequestHandler):
         if path == "/api/logout":
             TOKENS.pop(self.headers["Authorization"].partition(" ")[2], None)
             self.send_json(200, {"message": "Sudah keluar."})
+            return
+        if path.startswith("/api/admin/products/") and path.endswith("/image") and path.count("/") == 5:
+            self.require_admin()
+            product_id = path.split("/")[4]
+            if not product_id.isdigit() or int(product_id) < 1:
+                raise ApiError(400, "ID produk tidak valid.")
+            encoded = data.get("image_base64")
+            if set(data) != {"image_base64"} or not isinstance(encoded, str) or len(encoded) > 2_700_000:
+                raise ApiError(400, "Kirim gambar JPEG maksimal 2 MB.")
+            try:
+                raw = base64.b64decode(encoded, validate=True)
+            except (ValueError, binascii.Error):
+                raise ApiError(400, "Data gambar tidak valid.") from None
+            if not 128 <= len(raw) <= 2_000_000 or not valid_jpeg(raw):
+                raise ApiError(400, "Gambar harus JPEG valid maksimal 2 MB.")
+            with shopping_cursor(self.server.catalog_password) as db:
+                self.admin_product(db, int(product_id))
+            temp_path = None
+            try:
+                IMAGE_DIR.mkdir(mode=0o750, exist_ok=True)
+                fd, temp_path = tempfile.mkstemp(prefix="upload-", dir=IMAGE_DIR)
+                with os.fdopen(fd, "wb") as target:
+                    target.write(raw)
+                os.chmod(temp_path, 0o640)
+                os.replace(temp_path, IMAGE_DIR / f"{int(product_id)}.jpg")
+            except OSError:
+                raise ApiError(503, "Gambar belum dapat disimpan di server.") from None
+            finally:
+                if temp_path and os.path.exists(temp_path):
+                    os.unlink(temp_path)
+            self.send_json(200, {"product_id": int(product_id), "image_url": product_image_url(product_id)})
             return
         if path == "/api/admin/products":
             self.require_admin()
