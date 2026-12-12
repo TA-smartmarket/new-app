@@ -1,0 +1,465 @@
+import argparse
+import json
+import secrets
+import time
+from contextlib import contextmanager
+from datetime import datetime
+from decimal import Decimal
+from functools import wraps
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs
+
+from mysql.connector import Error, IntegrityError
+from mysql.connector.errorcode import ER_DUP_ENTRY, ER_NO_SUCH_TABLE
+from akun_mysql import SCHEMA, authenticate, credentials, insert_account, prompt_admin
+import midtrans_qris
+from keranjang import ApiError, cart, close_session, edit_cart, reset_trolley, session_for_update
+from cek_mysql import app_password, connect_mysql
+
+ROOT = Path(__file__).resolve().parent
+TOKENS = {}
+TOKEN_LIFETIME = 12 * 60 * 60
+LOGIN_FAILURES = {}
+LOGIN_WINDOW = 15 * 60
+LOGIN_LIMIT = 10
+
+
+@contextmanager
+def shopping_cursor(password):
+    with connect_mysql(password) as connection:
+        with connection.cursor(dictionary=True, buffered=True) as cursor:
+            cursor.execute("SET time_zone = '+00:00'")
+            try:
+                yield cursor
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+
+
+def handle_database_errors(method):
+    @wraps(method)
+    def handler(self):
+        try:
+            return method(self)
+        except ApiError as error:
+            self.send_json(error.code, {"error": str(error)})
+        except Error as error:
+            print("Kesalahan MySQL pada API:", error.errno)
+            if error.errno in (1205, 1213):
+                self.send_json(409, {"error": "Transaksi bersamaan. Muat ulang keranjang lalu coba lagi."})
+            else:
+                self.send_json(503, {"error": "Penyimpanan MySQL tidak tersedia. Periksa log backend."})
+    return handler
+
+
+def json_value(value):
+    if isinstance(value, datetime):
+        return value.isoformat(sep=" ")
+    if isinstance(value, Decimal) and value == value.to_integral_value():
+        return int(value)
+    raise TypeError(f"Tipe JSON tidak didukung: {type(value).__name__}")
+
+
+class Api(BaseHTTPRequestHandler):
+    def security_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+
+    def admin_product(self, db, product_id):
+        db.execute("SELECT product_id,rfid_tag,product_name,price,stock FROM PRODUCTS WHERE product_id=%s", (product_id,))
+        row = db.fetchone()
+        if not row:
+            raise ApiError(404, "Produk tidak ditemukan.")
+        return dict(row)
+
+    def require_admin(self):
+        identity = self.signed_in_user()
+        if not identity:
+            raise ApiError(401, "Login terlebih dahulu")
+        if identity["role"] != "admin":
+            raise ApiError(403, "Fitur ini memerlukan akun admin.")
+
+    @handle_database_errors
+    def do_PATCH(self):
+        path = urlparse(self.path).path
+        if not path.startswith("/api/admin/products/") or path.count("/") != 4:
+            raise ApiError(404, "Alamat API tidak ditemukan")
+        self.require_admin()
+        product_id = path.rsplit("/", 1)[-1]
+        if not product_id.isdigit() or int(product_id) < 1:
+            raise ApiError(400, "ID produk tidak valid.")
+        try:
+            data = self.input_json()
+        except (ValueError, json.JSONDecodeError):
+            raise ApiError(400, "JSON tidak valid") from None
+        if set(data) not in ({"price"}, {"stock_delta"}):
+            raise ApiError(400, "Kirim price atau stock_delta saja.")
+        with shopping_cursor(self.server.catalog_password) as db:
+            if "price" in data:
+                value = data["price"]
+                if type(value) is not int or not 1 <= value <= 2147483647:
+                    raise ApiError(400, "Harga harus bilangan bulat positif.")
+                db.execute("UPDATE PRODUCTS SET price=%s WHERE product_id=%s", (value, int(product_id)))
+            else:
+                value = data["stock_delta"]
+                if type(value) is not int or value == 0 or not -2147483647 <= value <= 2147483647:
+                    raise ApiError(400, "Perubahan stok harus bilangan bulat selain nol.")
+                db.execute("UPDATE PRODUCTS SET stock=stock+%s WHERE product_id=%s AND stock+%s BETWEEN 0 AND 2147483647", (value, int(product_id), value))
+                if not db.rowcount:
+                    db.execute("SELECT 1 FROM PRODUCTS WHERE product_id=%s", (int(product_id),))
+                    if db.fetchone():
+                        raise ApiError(409, "Stok tidak boleh negatif atau melampaui batas.")
+            product = self.admin_product(db, int(product_id))
+        self.send_json(200, product)
+
+    def send_json(self, status, data):
+        body = json.dumps(data, ensure_ascii=False, default=json_value).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.security_headers()
+        self.end_headers()
+        self.wfile.write(body)
+
+    def input_json(self):
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            raise ValueError("Panjang data tidak valid") from None
+        if not 0 <= size <= (65536 if urlparse(self.path).path == "/api/payment/webhook" else 4096):
+            raise ValueError("Data terlalu besar")
+        data = json.loads(self.rfile.read(size) or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError("Format harus objek JSON")
+        return data
+
+    def signed_in_user(self):
+        scheme, _, token = self.headers.get("Authorization", "").partition(" ")
+        if scheme != "Bearer" or not token:
+            return None
+        record = TOKENS.get(token)
+        if record and record[1] > time.monotonic():
+            return record[0]
+        TOKENS.pop(token, None)
+        return None
+
+    @handle_database_errors
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path in ("/", "/style.css", "/app.js"):
+            filename, content_type = {
+                "/": ("index.html", "text/html; charset=utf-8"),
+                "/style.css": ("style.css", "text/css; charset=utf-8"),
+                "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+            }[path]
+            page = (ROOT / filename).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(page)))
+            self.send_header("Cache-Control", "no-store")
+            self.security_headers()
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src https://api.sandbox.midtrans.com https://api.midtrans.com https://api.sandbox.veritrans.co.id; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+            self.end_headers()
+            self.wfile.write(page)
+            return
+        if path == "/api/health":
+            self.send_json(200, {"status": "ok"})
+            return
+        identity = self.signed_in_user()
+        if not identity:
+            self.send_json(401, {"error": "Login terlebih dahulu"})
+            return
+        if path == "/api/admin/payments":
+            self.require_admin()
+            query = parse_qs(urlparse(self.path).query)
+            limit_text = query.get("limit", ["100"])[0]
+            if not limit_text.isdigit() or not 1 <= int(limit_text) <= 500:
+                raise ApiError(400, "Limit harus antara 1 dan 500.")
+            with shopping_cursor(self.server.catalog_password) as db:
+                db.execute("SELECT COUNT(*) AS transactions,COALESCE(SUM(total_idr),0) AS revenue FROM sc_payments WHERE status='PAID'")
+                summary = dict(db.fetchone())
+                db.execute("""
+                    SELECT p.id,s.trolley_id,a.username AS customer,p.jumlah_barang,p.total_idr,
+                           p.status,p.created_at,p.paid_at
+                    FROM sc_payments p JOIN sc_sessions s ON s.id=p.session_id
+                    LEFT JOIN trolley_accounts a ON a.account_id=s.user_id
+                    ORDER BY p.created_at DESC,p.id DESC LIMIT %s
+                """, (int(limit_text),))
+                payments = db.fetchall()
+                if payments:
+                    ids = [p["id"] for p in payments]
+                    marks = ",".join(["%s"] * len(ids))
+                    db.execute(f"SELECT payment_id,name,unit_price,quantity FROM sc_payment_items WHERE payment_id IN ({marks}) ORDER BY name", ids)
+                    grouped = {}
+                    for item in db.fetchall():
+                        grouped.setdefault(item["payment_id"], []).append(dict(item))
+                    payments = [dict(p, items=grouped.get(p["id"], [])) for p in payments]
+            self.send_json(200, {"summary": summary, "payments": payments})
+            return
+        if path == "/api/catalog":
+            catalog_password = getattr(self.server, "catalog_password", None)
+            if catalog_password is None:
+                self.send_json(503, {"error": "Jalankan backend dengan opsi --mysql-catalog."})
+                return
+            try:
+                with connect_mysql(catalog_password) as catalog, catalog.cursor(dictionary=True) as cursor:
+                    cursor.execute("""
+                        SELECT product_id, rfid_tag, product_name, price, stock
+                        FROM PRODUCTS ORDER BY product_name, product_id
+                    """)
+                    products = cursor.fetchall()
+                    for product in products:
+                        if isinstance(product["price"], Decimal):
+                            product["price"] = float(product["price"])
+            except Error:
+                self.send_json(503, {"error": "Katalog gagal dibaca. Periksa tunnel SSH dan login MySQL."})
+                return
+            self.send_json(200, products)
+            return
+        if identity["role"] != "user":
+            self.send_json(403, {"error": "Belanja hanya tersedia untuk akun pelanggan."})
+            return
+        user_id = identity["customer_id"]
+        if path.startswith("/api/payments/") and path.endswith("/status") and path.count("/") == 4:
+            order_id = path.split("/")[3]
+            self.send_json(200, midtrans_qris.payment_status(
+                lambda: shopping_cursor(self.server.catalog_password), order_id, user_id))
+            return
+        with shopping_cursor(self.server.catalog_password) as db:
+            if path == "/api/trolleys":
+                db.execute("""
+                    SELECT t.id, t.active_session IS NULL AS available, s.id AS my_session
+                    FROM sc_trolleys t LEFT JOIN sc_sessions s ON s.id=t.active_session
+                        AND s.user_id=%s AND s.state='OPEN'
+                    ORDER BY t.id
+                """, (user_id,))
+                rows = db.fetchall()
+                self.send_json(200, [dict(row) for row in rows])
+            elif path == "/api/payments":
+                db.execute("""
+                    SELECT p.id, s.trolley_id, p.jumlah_barang, p.total_idr,
+                           p.status, p.created_at, p.paid_at
+                    FROM sc_payments p JOIN sc_sessions s ON s.id=p.session_id
+                    WHERE s.user_id=%s ORDER BY p.created_at DESC, p.id DESC
+                """, (user_id,))
+                payments = db.fetchall()
+                db.execute("""
+                    SELECT i.* FROM sc_payment_items i JOIN sc_payments p ON p.id=i.payment_id
+                    JOIN sc_sessions s ON s.id=p.session_id WHERE s.user_id=%s
+                    ORDER BY i.name, i.unit_price
+                """, (user_id,))
+                items = db.fetchall()
+                grouped = {}
+                for item in items:
+                    grouped.setdefault(item["payment_id"], []).append(dict(item))
+                self.send_json(200, [dict(row, items=grouped.get(row["id"], [])) for row in payments])
+            elif path == "/api/products":
+                db.execute("""
+                    SELECT product_id, product_name AS name, price AS price_idr, rfid_tag AS epc, stock
+                    FROM PRODUCTS ORDER BY product_id
+                """)
+                rows = db.fetchall()
+                self.send_json(200, [dict(row) for row in rows])
+            elif path.startswith("/api/sessions/"):
+                session_id = path.rsplit("/", 1)[-1]
+                db.execute(
+                    "SELECT id,trolley_id,state FROM sc_sessions WHERE id=%s AND user_id=%s",
+                    (session_id, user_id))
+                session = db.fetchone()
+                if not session:
+                    self.send_json(404, {"error": "Sesi tidak ditemukan"})
+                    return
+                summary = cart(db, session_id)
+                db.execute("SELECT p.*, q.qr_url FROM sc_payments p LEFT JOIN sc_qris_orders q ON q.payment_id=p.id WHERE p.session_id=%s", (session_id,))
+                self.send_json(200, dict(summary, session=session, payment=db.fetchone()))
+            else:
+                self.send_json(404, {"error": "Alamat API tidak ditemukan"})
+
+    @handle_database_errors
+    def do_POST(self):
+        path = urlparse(self.path).path
+        try:
+            data = self.input_json()
+        except (ValueError, json.JSONDecodeError):
+            self.send_json(400, {"error": "JSON tidak valid"})
+            return
+        def cursor_factory():
+            return shopping_cursor(self.server.catalog_password)
+
+        if path == "/api/payment/webhook":
+            self.send_json(200, midtrans_qris.webhook(cursor_factory, data))
+            return
+        if path in ("/api/register", "/api/login"):
+            registering = path == "/api/register"
+            if len(LOGIN_FAILURES) > 4096:
+                LOGIN_FAILURES.clear()
+            login_key = (self.client_address[0], str(data.get("username", ""))[:80].lower())
+            now = time.monotonic()
+            failures = [t for t in LOGIN_FAILURES.get(login_key, []) if now - t < LOGIN_WINDOW]
+            if not registering and len(failures) >= LOGIN_LIMIT:
+                self.send_json(429, {"error": "Terlalu banyak percobaan login. Coba lagi dalam 15 menit."})
+                return
+            try:
+                username, password = credentials(data, new=registering)
+                with connect_mysql(self.server.catalog_password) as db:
+                    if registering:
+                        insert_account(db, username, password)
+                        self.send_json(201, {"message": "Akun pelanggan dibuat. Silakan masuk."})
+                        return
+                    account = authenticate(db, username, password)
+            except ValueError as error:
+                self.send_json(400, {"error": str(error)})
+                return
+            except Error as error:
+                if isinstance(error, IntegrityError) and error.errno == ER_DUP_ENTRY:
+                    self.send_json(409, {"error": "Username sudah terpakai."})
+                else:
+                    self.send_json(503, {"error": "Akun MySQL belum bisa diakses. Periksa tunnel, tabel trolley_accounts, dan hak akses database."})
+                return
+            if not account or account["role"] not in ("user", "admin"):
+                failures.append(now)
+                LOGIN_FAILURES[login_key] = failures
+                self.send_json(401, {"error": "Username atau kata sandi salah."})
+                return
+            LOGIN_FAILURES.pop(login_key, None)
+            token = secrets.token_urlsafe(32)
+            role = account["role"]
+            if len(TOKENS) > 4096:
+                TOKENS.clear()
+            TOKENS[token] = ({"customer_id": account["account_id"] if role == "user" else None, "role": role}, now + TOKEN_LIFETIME)
+            self.send_json(200, {"token": token, "name": account["username"], "role": role, "mysql_catalog": True})
+            return
+        identity = self.signed_in_user()
+        if not identity:
+            self.send_json(401, {"error": "Login terlebih dahulu"})
+            return
+        if path == "/api/logout":
+            TOKENS.pop(self.headers["Authorization"].partition(" ")[2], None)
+            self.send_json(200, {"message": "Sudah keluar."})
+            return
+        if path == "/api/admin/products":
+            self.require_admin()
+            name = data.get("product_name")
+            tag = data.get("rfid_tag")
+            price = data.get("price")
+            stock = data.get("stock")
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100 or not isinstance(tag, str) or not 1 <= len(tag.strip()) <= 50:
+                raise ApiError(400, "Nama produk dan tag RFID wajib diisi sesuai batas panjang.")
+            if type(price) is not int or not 1 <= price <= 2147483647 or type(stock) is not int or not 0 <= stock <= 2147483647:
+                raise ApiError(400, "Harga dan stok harus berupa bilangan bulat yang valid.")
+            try:
+                with shopping_cursor(self.server.catalog_password) as db:
+                    db.execute("INSERT INTO PRODUCTS(rfid_tag,product_name,price,stock) VALUES(%s,%s,%s,%s)", (tag.strip(),name.strip(),price,stock))
+                    product = self.admin_product(db, db.lastrowid)
+            except IntegrityError as error:
+                if error.errno == ER_DUP_ENTRY:
+                    raise ApiError(409, "Tag RFID sudah dipakai.") from error
+                raise
+            self.send_json(201, product)
+            return
+        if path.startswith("/api/trolleys/") and path.count("/") == 4 and path.endswith("/reset"):
+            if identity["role"] != "admin":
+                raise ApiError(403, "Reset troli memerlukan akun admin.")
+            with shopping_cursor(self.server.catalog_password) as db:
+                result = reset_trolley(db, path.split("/")[3], data.get("session_id"), midtrans_qris.close_order)
+            self.send_json(200, result)
+            return
+        if identity["role"] != "user":
+            self.send_json(403, {"error": "Belanja hanya tersedia untuk akun pelanggan."})
+            return
+        user_id = identity["customer_id"]
+        if path.startswith("/api/trolleys/") and path.endswith("/sessions"):
+            trolley_id = path.split("/")[-2]
+            session_id = secrets.token_hex(16)
+            with shopping_cursor(self.server.catalog_password) as db:
+                db.execute("SELECT active_session FROM sc_trolleys WHERE id=%s FOR UPDATE",
+                           (trolley_id,))
+                trolley = db.fetchone()
+                if not trolley:
+                    self.send_json(404, {"error": "Nomor troli tidak dikenal"})
+                    return
+                if trolley["active_session"]:
+                    self.send_json(409, {"error": "Troli sedang dipakai"})
+                    return
+                db.execute("INSERT INTO sc_sessions VALUES(%s,%s,%s,'OPEN')",
+                           (session_id, user_id, trolley_id))
+                db.execute("UPDATE sc_trolleys SET active_session=%s WHERE id=%s",
+                           (session_id, trolley_id))
+            self.send_json(201, {"session_id": session_id, "trolley_id": trolley_id,
+                                 "status": "OPEN"})
+            return
+        if path == "/api/checkout":
+            sid = data.get("session_id")
+            if not isinstance(sid, str) or not sid or len(sid) > 64:
+                raise ApiError(400, "Kirim session_id dari sesi belanja.")
+            self.send_json(200, midtrans_qris.checkout(cursor_factory, sid, user_id))
+            return
+        parts = path.strip("/").split("/")
+        if len(parts) == 4 and parts[:2] == ["api", "sessions"]:
+            session_id, action = parts[2:]
+            if action == "payments":
+                self.send_json(200, midtrans_qris.checkout(cursor_factory, session_id, user_id, data))
+                return
+            with shopping_cursor(self.server.catalog_password) as db:
+                if action == "checkout":
+                    session_for_update(db, session_id, user_id)
+                    summary = cart(db, session_id)
+                    result = {"session_id": session_id, "jumlah_barang": len(summary["items"]),
+                              "total_idr": summary["total_idr"]}
+                elif action == "close":
+                    result = close_session(db, session_for_update(db, session_id, user_id), midtrans_qris.close_order)
+                elif action in ("cart", "events"):
+                    result = edit_cart(db, session_id, user_id, data)
+                else:
+                    raise ApiError(404, "Alamat API tidak ditemukan.")
+            self.send_json(200, result)
+            return
+        self.send_json(404, {"error": "Alamat API tidak ditemukan"})
+
+    def log_message(self, fmt, *args):
+        print("Permintaan lokal:", fmt % args)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--aktifkan", action="store_true", help="Siapkan tabel serta admin pertama saat menjalankan backend.")
+    parser.add_argument("--mysql-catalog", action="store_true", help="Kompatibilitas perintah lama. Akun dan katalog selalu memakai MySQL.")
+    args = parser.parse_args()
+    port = args.port
+    password = app_password()
+    try:
+        with connect_mysql(password) as catalog, catalog.cursor() as cursor:
+            if args.aktifkan:
+                try:
+                    cursor.execute("SELECT 1 FROM trolley_accounts WHERE role='admin' LIMIT 1")
+                    has_admin = bool(cursor.fetchall())
+                except Error as error:
+                    if error.errno != ER_NO_SUCH_TABLE:
+                        raise
+                    cursor.execute(SCHEMA)
+                    has_admin = False
+                if not has_admin:
+                    prompt_admin(catalog)
+            cursor.execute("SELECT account_id,username,password_hash,role FROM trolley_accounts LIMIT 0")
+            cursor.fetchall()
+            cursor.execute("SELECT product_id,rfid_tag,product_name,price,stock FROM PRODUCTS LIMIT 0")
+            cursor.fetchall()
+            cursor.execute("SELECT c.product_id,q.qr_url,q.attempts,i.quantity FROM sc_catalog_cart c, sc_qris_orders q, sc_qris_items i LIMIT 0")
+            cursor.fetchall()
+            cursor.execute("SELECT name FROM sc_migrations WHERE name='belanja_v1'")
+            if cursor.fetchone() is None:
+                parser.exit(1, "Jalankan migrasi_belanja.py sebelum memulai backend.\n")
+    except ValueError as error:
+        parser.exit(1, f"{error}\n")
+    except Error as error:
+        parser.exit(1, f"Gagal membuka MySQL: {error}\nPeriksa koneksi, hak akses, dan penerapan SQL migrasi 01, 02, dan 03.\n")
+    with ThreadingHTTPServer(("127.0.0.1", port), Api) as server:
+        print(f"Backend latihan berjalan di http://127.0.0.1:{port}")
+        server.catalog_password = password
+        server.serve_forever()

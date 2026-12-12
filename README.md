@@ -4,6 +4,7 @@ Project aplikasi pelanggan Android, layar troli Linux, dan backend pengembangan.
 
 - `app/` ? aplikasi Android pelanggan. Buka folder repository ini di Android Studio.
 - `linux-kiosk/` ? aplikasi layar sentuh troli untuk Linux, Orange Pi dan Raspberry Pi; cara menjalankan ada di `linux-kiosk/README.md`.
+- `server-toko/` ? salinan kode layanan toko yang terpasang di server, tanpa kredensial atau data.
 - `backend/` ? backend FastAPI pengembangan; petunjuk instalasi ada di `backend/README.md`. Backend ini berbeda dari layanan toko yang sedang digunakan perangkat.
 - `gradle/` dan file Gradle di root ? konfigurasi build Android.
 
