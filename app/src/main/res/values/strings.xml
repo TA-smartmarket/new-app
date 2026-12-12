@@ -1,0 +1,78 @@
+<!-- PENJELASAN FILE: Kumpulan teks aplikasi agar beberapa tulisan mudah dikelola dari satu tempat. -->
+<resources>
+    <string name="app_name">Smart Market</string>
+
+    <!-- Layar selamat datang -->
+    <string name="welcome_title">Welcome to Smart Market</string>
+    <string name="welcome_subtitle">Shopping made easier with Smart Trolley.</string>
+    <string name="start_shopping">Start shopping</string>
+    <string name="welcome_footer">Enjoy your shopping.</string>
+
+    <!-- Navigasi dan sesi belanja -->
+    <string name="end_session">End shopping</string>
+    <string name="end_session_title">End shopping session?</string>
+    <string name="end_session_message">Your trolley will be saved for the next session.</string>
+    <string name="stay">Cancel</string>
+    <string name="yes">Yes, end session</string>
+
+    <!-- Teks umum -->
+    <string name="back">Back</string>
+    <string name="search_hint">Search products…</string>
+    <string name="empty_cart_title">Your trolley is empty</string>
+    <string name="empty_cart_body">Items detected by the RFID system will appear here.</string>
+    <string name="ui_dialog_payment_success_1">Simulation complete!</string>
+    <string name="ui_dialog_payment_success_2">Thank you for trying Smart Trolley. Please proceed to the cashier to pay for your shopping.</string>
+    <string name="ui_dialog_payment_success_3">Simulation mode · No money is processed and no payment receipt is issued.</string>
+    <string name="ui_fragment_account_1">Account</string>
+    <string name="ui_fragment_account_2">User</string>
+    <string name="ui_fragment_account_3">No account yet</string>
+    <string name="ui_fragment_cart_1">Your trolley</string>
+    <string name="ui_fragment_cart_2">Please check that the scanned items match the items in your trolley.</string>
+    <string name="ui_fragment_cart_3">Total</string>
+    <string name="ui_fragment_cart_4">Navigate to shelf</string>
+    <string name="ui_fragment_cart_5">Checkout (simulation)</string>
+    <string name="ui_fragment_catalog_1">Products</string>
+    <string name="ui_fragment_home_1">Enjoy your shopping</string>
+    <string name="ui_fragment_home_2">Find what you need. Explore the store.</string>
+    <string name="ui_fragment_home_3">UWB positioning disconnected</string>
+    <string name="ui_fragment_home_4">Disconnected</string>
+    <string name="ui_fragment_home_5">EASIER AT EVERY STEP</string>
+    <string name="ui_fragment_home_6">Smart Market  »</string>
+    <string name="ui_fragment_home_7">Smart trolley. Smart shopping.</string>
+    <string name="ui_fragment_home_8">PICK  ·  SCAN  ·  GO</string>
+    <string name="ui_fragment_home_9">Store map</string>
+    <string name="ui_fragment_home_10">How it works</string>
+    <string name="ui_fragment_home_11">Trolley · 0 items · Rp 0</string>
+    <string name="ui_fragment_home_12">Categories</string>
+    <string name="ui_fragment_home_13">Picked for you</string>
+    <string name="ui_fragment_home_14">Browse all products</string>
+    <string name="ui_fragment_idle_1">WELCOME TO</string>
+    <string name="ui_fragment_idle_2">smart trolley</string>
+    <string name="ui_fragment_idle_3">Easy shopping.\nThree simple steps.</string>
+    <string name="ui_fragment_idle_4">Pick your favourites and enjoy the journey.</string>
+    <string name="ui_fragment_idle_5">Start shopping  →</string>
+    <string name="ui_fragment_idle_6">SMART MARKET  /  Your shopping companion</string>
+    <string name="ui_fragment_map_1">Map</string>
+    <string name="ui_fragment_map_2">Destination product photo</string>
+    <string name="ui_fragment_map_3">Start navigation</string>
+    <string name="ui_fragment_map_4">STOP (SIMULATION)</string>
+    <string name="ui_fragment_product_detail_1">Product details</string>
+    <string name="ui_fragment_product_detail_2">Product photo</string>
+    <string name="ui_fragment_product_detail_3">Items are added by the trolley RFID system.</string>
+    <string name="ui_fragment_product_detail_4">Add the item while the trolley is stationary. Check the RFID reading in your trolley.</string>
+    <string name="ui_fragment_product_detail_5">You may also like</string>
+    <string name="ui_fragment_product_detail_6">Take me there</string>
+    <string name="ui_item_product_1">Show product actions</string>
+    <string name="ui_item_product_2">Product actions. Tap the background to close.</string>
+    <string name="ui_item_product_3">View details</string>
+    <string name="ui_view_shopping_steps_1">Pick</string>
+    <string name="ui_view_shopping_steps_2">Pick your favourites. Find their shelves on the store map.</string>
+    <string name="ui_view_shopping_steps_3">Scan</string>
+    <string name="ui_view_shopping_steps_4">Place items in the trolley. Check the items detected by RFID.</string>
+    <string name="ui_view_shopping_steps_5">Go!</string>
+    <string name="ui_view_shopping_steps_6">Review your trolley, then head to the cashier to pay.</string>
+    <string name="ui_bottom_nav_1">Home</string>
+    <string name="ui_bottom_nav_2">Trolley</string>
+    <string name="map_show_live">Lihat area UWB</string>
+    <string name="map_show_example">Lihat denah contoh</string>
+</resources>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PENJELASAN FILE: Susunan halaman detail produk, harga, foto, lokasi rak, dan tombol menuju rak. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/sm_bg" android:orientation="vertical" tools:context=".ui.HalamanDetailProduk">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:padding="16dp">
+        <ImageButton android:id="@+id/btnBack" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/back" android:src="@drawable/ic_back"/>
+        <TextView android:id="@+id/tvTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:text="@string/ui_fragment_product_detail_1" android:textColor="@color/sm_text" android:textSize="20sp" android:textStyle="bold"/>
+    </LinearLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+            <!-- Tempat foto produk yang dipilih. -->
+            <ImageView android:id="@+id/imgProduct" android:layout_width="match_parent" android:layout_height="180dp" android:background="@color/white" android:contentDescription="@string/ui_fragment_product_detail_2" android:scaleType="fitCenter" tools:src="@drawable/koppi"/>
+            <!-- Kategori produk yang diisi saat halaman dijalankan. -->
+            <TextView android:id="@+id/tvCategory" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:textColor="@color/sm_green" android:textSize="12sp" android:textStyle="bold" tools:text="Beverages"/>
+            <!-- Nama produk yang diisi dari data produk. -->
+            <TextView android:id="@+id/tvName" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/sm_text" android:textSize="22sp" android:textStyle="bold" tools:text="Kapal Api Special Mix"/>
+            <!-- Penjelasan produk yang diisi dari data produk. -->
+            <TextView android:id="@+id/tvDescription" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textColor="@color/sm_muted" android:textSize="14sp" tools:text="Kapal Api Special Mix coffee and sugar in sachets."/>
+            <com.google.android.material.card.MaterialCardView android:id="@+id/cardInfo" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" app:cardBackgroundColor="@color/sm_surface" app:cardCornerRadius="14dp" app:cardElevation="0dp" app:strokeColor="@color/sm_divider" app:strokeWidth="1dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                        <!-- Harga produk yang diisi dan diformat oleh program. -->
+                        <TextView android:id="@+id/tvPrice" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="@color/sm_green_dark" android:textSize="22sp" android:textStyle="bold" tools:text="Rp 20.900"/>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/ui_fragment_product_detail_3" android:textColor="@color/sm_muted" android:textSize="12sp"/>
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+            <!-- Keterangan lokasi rak produk; saat ini rak masih simulasi. -->
+            <TextView android:id="@+id/tvLocation" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:textColor="@color/sm_muted" android:textSize="13sp" tools:text="Demo shelf: Beverages"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:padding="16dp" android:background="@drawable/bg_step" android:text="@string/ui_fragment_product_detail_4" android:textColor="@color/sm_text" android:textSize="14sp"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="@string/ui_fragment_product_detail_5" android:textStyle="bold" android:textSize="18sp" android:textColor="@color/sm_text"/>
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvRelated" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:nestedScrollingEnabled="false"/>
+        </LinearLayout>
+    </ScrollView>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal" android:padding="16dp">
+        <!-- Tombol untuk membuka peta dan memulai navigasi yang tersedia. -->
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnNavigate" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_fragment_product_detail_6" android:textAllCaps="false" app:cornerRadius="28dp" android:textColor="@color/sm_green" app:strokeColor="@color/sm_green"/>
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@drawable/bg_step" android:padding="20dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_coral" android:gravity="center" android:text="1" android:textColor="@color/white" android:textSize="20sp" android:textStyle="bold"/>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_view_shopping_steps_1" android:textSize="24sp" android:textColor="@color/sm_green_dark" android:textStyle="bold"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_view_shopping_steps_2" android:textSize="14sp" android:textColor="@color/sm_muted" android:layout_marginTop="4dp"/>
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@drawable/bg_step" android:padding="20dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_coral" android:gravity="center" android:text="2" android:textColor="@color/white" android:textSize="20sp" android:textStyle="bold"/>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_view_shopping_steps_3" android:textSize="24sp" android:textColor="@color/sm_green_dark" android:textStyle="bold"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_view_shopping_steps_4" android:textSize="14sp" android:textColor="@color/sm_muted" android:layout_marginTop="4dp"/>
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@drawable/bg_step" android:padding="20dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_coral" android:gravity="center" android:text="3" android:textColor="@color/white" android:textSize="20sp" android:textStyle="bold"/>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_view_shopping_steps_5" android:textSize="24sp" android:textColor="@color/sm_green_dark" android:textStyle="bold"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_view_shopping_steps_6" android:textSize="14sp" android:textColor="@color/sm_muted" android:layout_marginTop="4dp"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

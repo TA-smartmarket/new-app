@@ -1,0 +1,82 @@
+﻿// Browser smoke test against a running Chromium CDP endpoint and local kiosk.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+async function main() {
+  const url = process.env.KIOSK_URL || 'http://127.0.0.1:8765';
+  const pages = await (await fetch('http://127.0.0.1:9228/json')).json();
+  let page = pages.find(p => p.url.startsWith(url));
+  if (!page) page = await (await fetch(`http://127.0.0.1:9228/json/new?${encodeURIComponent(url)}`, {method:'PUT'})).json();
+  if (!page) throw new Error('Kiosk tab not found');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve,reject) => {ws.onopen=resolve;ws.onerror=reject;});
+  let id=0; const pending=new Map();
+  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result)}};
+  function send(method,params={}){return new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));});}
+  async function evaluate(expression){const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw Error(result.exceptionDetails.text);return result.result.value;}
+  await send('Page.enable'); await send('Runtime.enable');
+  await send('Page.reload', {ignoreCache:true});
+  await new Promise(r=>setTimeout(r,3200));
+  assert.equal(await evaluate(`!!document.querySelector('#welcome #start-shopping')`),true,'guest option visible');
+  assert.equal(await evaluate(`document.querySelector('.test-qr img').naturalWidth > 0`),true,'test QR loaded');
+  for (const [width,height] of [[320,480],[360,800],[480,320],[800,480],[1280,800],[1920,1080]]) {
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    assert.equal(await evaluate(`(() => {const w=document.querySelector('#welcome');return w.scrollWidth <= w.clientWidth})()`),true,`welcome horizontal overflow at ${width}x${height}`);
+    for (const selector of ['.test-qr img','#start-shopping']) {
+      const bounds=await evaluate(`(() => {const el=document.querySelector('${selector}');el.scrollIntoView({block:'center',inline:'center'});const r=el.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {width:r.width,height:r.height,visible:r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth,hit:hit===el||el.contains(hit)}})()`);
+      assert.equal(bounds.visible && bounds.hit,true,`${selector} unreachable at ${width}x${height}: ${JSON.stringify(bounds)}`);
+      if(selector==='#start-shopping') assert.ok(bounds.height>=44 && bounds.width>=44,`guest touch target too small at ${width}x${height}`);
+    }
+  }
+  await evaluate(`document.querySelector('#start-shopping').click()`);
+  assert.equal(await evaluate(`document.querySelector('#welcome') === null`),true,'guest option opens app');
+  for(const [width,height] of [[320,480],[360,800],[480,320],[800,480],[1280,800],[1920,1080]]) {
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    await evaluate(`document.querySelector('[data-page="home"]').click()`);
+    await new Promise(r=>setTimeout(r,300));
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'),true,`horizontal overflow at ${width}`);
+    assert.equal(await evaluate('document.querySelectorAll(".product").length'),4);
+    const png=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+    if (process.env.KIOSK_SCREENSHOTS) fs.writeFileSync(`${process.env.KIOSK_SCREENSHOTS}/preview-${width}.png`,Buffer.from(png.data,'base64'));
+  }
+  await evaluate(`document.querySelector('#search').focus();document.querySelector('#keyboard-toggle').click();document.querySelector('[data-key="c"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('#search').value`),'c','touch keyboard enters text');
+  await evaluate(`document.querySelector('[data-key="symbols"]').click();document.querySelector('[data-key="%"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('#search').value`),'c%','touch keyboard enters password symbols');
+  await evaluate(`document.querySelector('[data-key="backspace"]').click()`);
+  await evaluate(`document.querySelector('[data-key="done"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('#touch-keyboard').hidden`),true);
+  assert.equal(await evaluate(`(() => {const x=document.querySelector('#search');x.value='chitato';x.dispatchEvent(new Event('input',{bubbles:true}));return document.querySelectorAll('.product').length})()`),1);
+  await evaluate(`document.querySelector('[data-product="p3"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('h1').textContent.includes('Chitato')`),true);
+  await evaluate(`document.querySelector('[data-navigate="p3"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('.map-route') !== null`),true);
+  await evaluate(`document.querySelector('[data-action="stop"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('h2').textContent.includes('Simulation stopped')`),true);
+  await evaluate(`state.liveMap={width_m:6,height_m:9,origin_x_m:0,origin_y_m:0};state.liveScene={scene:{obstacles:[{x:2,y:3,sx:1,sy:2,rot:Math.PI/2,label:'<rak>'},{x:1,y:1,sx:-2,sy:1,rot:0}]}};state.position={x:2,y:3,mapWidth:6,mapHeight:9};state.mapMode='live';render()`);
+  assert.equal(await evaluate(`document.querySelector('.live-map').getAttribute('viewBox')`),'0 0 600 900');
+  assert.equal(await evaluate(`document.querySelector('.live-map .map-marker').getAttribute('cy')`),'600');
+  assert.equal(await evaluate(`document.querySelectorAll('.live-obstacle').length`),1,'invalid obstacles must be ignored');
+  assert.equal(await evaluate(`document.querySelector('.live-obstacle').parentElement.getAttribute('transform')`),'translate(200 600) rotate(-90)');
+  assert.equal(await evaluate(`document.querySelector('.live-obstacle').parentElement.querySelector('title').textContent`),'<rak>');
+  await evaluate(`state.tagOnline=true;state.lastServerResponse=Date.now()-7000`);
+  await new Promise(r=>setTimeout(r,1300));
+  assert.equal(await evaluate(`state.position===null`),true,'stale position must disappear');
+  await evaluate(`document.querySelector('[data-page="cart"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('main').textContent.includes('Connect shop server')`),true);
+  await evaluate(`state.shopConnected=true;state.session={id:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',trolley_id:'test'};state.cart={items:[{name:'Test',price_idr:1000}],total_idr:1000};state.cartFetchedAt=Date.now()-16000;render()`);
+  assert.equal(await evaluate(`document.querySelector('[data-action="checkout"]').disabled`),true,'stale cart must block checkout');
+  assert.equal(await evaluate(`document.querySelector('main').textContent.includes('Cart data may be outdated')`),true,'stale cart must be clearly labelled');
+  await evaluate(`state.cartFetchedAt=Date.now();window.originalFetch=window.fetch;window.testCheckoutCalls=0;window.fetch=(url,...args)=>String(url)==='/api/shop/checkout'?(window.testCheckoutCalls++,new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify({id:'test-order',status:'PENDING'}),{status:200,headers:{'Content-Type':'application/json'}})),500))):window.originalFetch(url,...args);render();document.querySelector('[data-action="checkout"]').click();render();document.querySelector('[data-action="checkout"]').click()`);
+  await new Promise(r=>setTimeout(r,800));
+  assert.equal(await evaluate(`window.testCheckoutCalls`),1,'checkout must not be sent twice after rerender');
+  assert.equal(await evaluate(`(async()=>{const old=window.fetch;let waiting=[];window.fetch=(url,...args)=>String(url).includes('/api/shop/sessions/')?new Promise(resolve=>waiting.push(resolve)):old(url,...args);state.payment=null;const a=loadCart();const b=loadCart();waiting[1](new Response(JSON.stringify({items:[],total_idr:2000,payment:null}),{status:200}));await b;waiting[0](new Response(JSON.stringify({items:[],total_idr:1000,payment:null}),{status:200}));await a;window.fetch=old;return state.cart.total_idr;})()`),2000,'older cart reply must not overwrite newer reply');
+  assert.equal(await evaluate(`state.cartFetchedAt > Date.now()-5000`),true,'successful refresh must mark the cart fresh');
+  await evaluate(`window.fetch=window.originalFetch;resetShop()`);
+  await evaluate(`document.querySelector('[data-page="settings"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('main').textContent.includes('UWB positioning server')`),true);
+  console.log('Browser smoke tests passed: 6 viewport sizes, search, product, route, STOP, UWB map, stale position, cart, settings.');
+  ws.close();
+}
+main().catch(e=>{console.error(e);process.exit(1)});
+

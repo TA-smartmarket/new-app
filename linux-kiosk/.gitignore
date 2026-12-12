@@ -1,0 +1,7 @@
+.vendor/
+.edge-*/
+__pycache__/
+tests/__pycache__/
+tests/preview-*.png
+preview.png
+product-layout.json

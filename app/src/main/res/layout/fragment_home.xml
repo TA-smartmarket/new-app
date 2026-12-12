@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PENJELASAN FILE: Susunan beranda: pencarian, kategori, rekomendasi, dan tombol terkait. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/sm_bg" android:fillViewport="true" tools:context=".ui.HalamanBeranda">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/tvGreeting" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/sm_text" android:textSize="22sp" android:textStyle="bold" android:text="@string/ui_fragment_home_1"/>
+                <TextView android:id="@+id/tvSubtitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/sm_muted" android:textSize="14sp" android:text="@string/ui_fragment_home_2"/>
+            </LinearLayout>
+            <!-- Status ini menunjukkan koneksi tag posisi UWB, bukan koneksi motor troli. -->
+            <LinearLayout android:id="@+id/uwbConnectionBadge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:background="@drawable/bg_status_koneksi" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp">
+                <View android:id="@+id/uwbConnectionDot" android:layout_width="8dp" android:layout_height="8dp" android:background="@drawable/bg_dot" android:backgroundTint="@color/sm_error"/>
+                <TextView android:id="@+id/tvUwbConnection" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="5dp" android:contentDescription="@string/ui_fragment_home_3" android:text="@string/ui_fragment_home_4" android:textColor="@color/sm_text" android:textSize="12sp" android:textStyle="bold"/>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:padding="24dp" android:background="@drawable/bg_brand" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_fragment_home_5" android:textSize="11sp" android:textColor="#C9E6E4" android:letterSpacing="0.10"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_fragment_home_6" android:textSize="32sp" android:textColor="@color/white" android:textStyle="bold" android:layout_marginTop="6dp"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_fragment_home_7" android:textSize="15sp" android:textColor="@color/white" android:layout_marginTop="4dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:background="@drawable/bg_coral" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="5dp" android:paddingBottom="5dp" android:text="@string/ui_fragment_home_8" android:textColor="@color/white" android:textStyle="bold" android:textSize="12sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnOpenMap" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/ui_fragment_home_9" app:icon="@drawable/ic_map"/>
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnHowItWorks" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="@string/ui_fragment_home_10" android:textAllCaps="false" app:cornerRadius="28dp"/>
+        </LinearLayout>
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnCartSummary" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_fragment_home_11" app:icon="@drawable/ic_cart"/>
+        <!-- Kotak pencarian di bagian atas -->
+        <!-- Kolom untuk mengetik nama produk yang ingin dicari. -->
+        <com.google.android.material.textfield.TextInputLayout android:id="@+id/searchLayout" style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:boxCornerRadiusBottomEnd="14dp" app:boxCornerRadiusBottomStart="14dp" app:boxCornerRadiusTopEnd="14dp" app:boxCornerRadiusTopStart="14dp" app:boxBackgroundColor="@color/sm_surface" app:boxStrokeColor="@color/sm_green" app:endIconMode="clear_text" app:hintEnabled="false" app:startIconDrawable="@drawable/ic_search" app:startIconTint="@color/sm_green_dark">
+            <com.google.android.material.textfield.TextInputEditText android:id="@+id/etSearch" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="@string/search_hint" android:imeOptions="actionSearch" android:inputType="text" android:maxLines="1" android:textColor="@color/sm_text" android:textColorHint="@color/sm_muted" android:textSize="16sp"/>
+        </com.google.android.material.textfield.TextInputLayout>
+        <TextView android:id="@+id/tvCategoryTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="@string/ui_fragment_home_12" android:textColor="@color/sm_text" android:textSize="18sp" android:textStyle="bold"/>
+        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:scrollbars="none">
+            <!-- Tempat tombol kategori; daftar tombol diisi oleh kode Kotlin. -->
+            <LinearLayout android:id="@+id/chipGroup" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"/>
+        </HorizontalScrollView>
+        <TextView android:id="@+id/tvRecommendedTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="@string/ui_fragment_home_13" android:textColor="@color/sm_text" android:textSize="18sp" android:textStyle="bold"/>
+        <!-- Tempat kartu produk rekomendasi; isinya dimuat oleh kode Kotlin. -->
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvRecommended" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:nestedScrollingEnabled="false" android:orientation="horizontal" tools:itemCount="2" tools:listitem="@layout/item_product"/>
+        <!-- Tombol untuk membuka seluruh katalog produk. -->
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnViewAll" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:layout_marginBottom="16dp" android:text="@string/ui_fragment_home_14" android:textColor="@color/sm_green" app:strokeColor="@color/sm_green"/>
+    </LinearLayout>
+</ScrollView>

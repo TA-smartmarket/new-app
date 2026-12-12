@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:padding="28dp">
+    <TextView android:layout_width="72dp" android:layout_height="72dp" android:gravity="center" android:background="@drawable/bg_emoji" android:text="✓" android:textSize="38sp" android:textColor="@color/sm_green"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:gravity="center" android:text="@string/ui_dialog_payment_success_1" android:textSize="24sp" android:textStyle="bold" android:textColor="@color/sm_text"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center" android:text="@string/ui_dialog_payment_success_2" android:textSize="15sp" android:textColor="@color/sm_muted"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:gravity="center" android:text="@string/ui_dialog_payment_success_3" android:textSize="12sp" android:textColor="@color/sm_muted"/>
+</LinearLayout>

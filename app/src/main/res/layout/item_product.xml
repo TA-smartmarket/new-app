@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_margin="6dp" android:clickable="true" android:focusable="true"
+    app:cardBackgroundColor="@color/sm_surface" app:cardCornerRadius="18dp"
+    app:cardElevation="0dp" app:strokeColor="@color/sm_divider" app:strokeWidth="1dp">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:padding="12dp" android:orientation="vertical">
+            <FrameLayout android:layout_width="match_parent" android:layout_height="156dp">
+                <ImageView android:id="@+id/imgProduct" android:layout_width="match_parent"
+                    android:layout_height="match_parent" android:padding="12dp"
+                    android:background="@color/white" android:scaleType="fitCenter"
+                    android:contentDescription="@string/ui_fragment_product_detail_2"/>
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnProductActions"
+                    android:layout_width="48dp" android:layout_height="56dp" android:layout_gravity="top|end"
+                    android:contentDescription="@string/ui_item_product_1" android:padding="0dp"
+                    app:icon="@drawable/ic_pin" app:iconPadding="0dp" app:iconGravity="textStart"
+                    app:cornerRadius="28dp" app:backgroundTint="@color/sm_green"/>
+            </FrameLayout>
+            <TextView android:id="@+id/tvName" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:maxLines="2" android:minLines="2" android:ellipsize="end"
+                android:textSize="14sp" android:textStyle="bold" android:textColor="@color/sm_text"/>
+            <TextView android:id="@+id/tvPrice" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:textSize="18sp" android:textStyle="bold" android:textColor="@color/sm_green_dark"/>
+            <TextView android:id="@+id/tvStock" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                android:textSize="11sp" android:textColor="@color/sm_muted"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/actionsPanel" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:orientation="vertical"
+            android:gravity="center" android:padding="12dp" android:background="#EFFFFFFF"
+            android:visibility="gone" android:clickable="true" android:focusable="true"
+            android:contentDescription="@string/ui_item_product_2">
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnDetailProduct"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:text="@string/ui_item_product_3" android:textAllCaps="false" android:letterSpacing="0" android:textSize="14sp" android:paddingStart="8dp" android:paddingEnd="8dp"
+                app:cornerRadius="28dp"/>
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnNavigateProduct"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:layout_marginTop="8dp" android:text="@string/ui_fragment_product_detail_6"
+                android:textAllCaps="false" android:letterSpacing="0" android:textSize="14sp" android:paddingStart="8dp" android:paddingEnd="8dp" android:textColor="@color/sm_green_dark"
+                app:strokeColor="@color/sm_green" app:cornerRadius="28dp"/>
+        </LinearLayout>
+    </FrameLayout>
+</com.google.android.material.card.MaterialCardView>

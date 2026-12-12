@@ -1,0 +1,16 @@
+# Local build and development files
+.gradle/
+.kotlin/
+.idea/
+**/build/
+local.properties
+*.iml
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+*.db
+*.apk
+linux-kiosk/.vendor/
+linux-kiosk/.edge*/
+linux-kiosk/product-layout.json

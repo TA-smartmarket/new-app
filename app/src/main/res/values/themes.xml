@@ -1,0 +1,19 @@
+<!-- PENJELASAN FILE: Tema dan gaya dasar tampilan aplikasi. -->
+<resources>
+    <style name="Base.Theme.SmartMarketKiosk" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/sm_green</item>
+        <item name="colorPrimaryVariant">@color/sm_green_dark</item>
+        <item name="colorSecondary">@color/sm_green</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="materialButtonStyle">@style/Widget.SmartMarket.Button</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F3F7F7</item>
+        <item name="android:navigationBarColor">@color/sm_green_dark</item>
+    </style>
+    <style name="Theme.SmartMarketKiosk" parent="Base.Theme.SmartMarketKiosk" />
+    <style name="Widget.SmartMarket.Button" parent="Widget.MaterialComponents.Button">
+        <item name="android:textAllCaps">false</item>
+        <item name="cornerRadius">28dp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PENJELASAN FILE: Mengatur warna menu bawah untuk tombol yang dipilih dan tidak dipilih. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/sm_green" android:state_checked="true" />
+    <item android:color="@color/sm_muted" />
+</selector>

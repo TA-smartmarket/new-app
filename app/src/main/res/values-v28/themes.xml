@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.SmartMarketKiosk" parent="Base.Theme.SmartMarketKiosk">
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

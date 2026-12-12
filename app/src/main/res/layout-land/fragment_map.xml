@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- PENJELASAN FILE: Tampilan peta mendatar: denah di kiri dan kontrol navigasi yang dapat digulir di kanan. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/sm_bg" android:orientation="horizontal" tools:context=".ui.HalamanPeta">
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:padding="8dp">
+            <TextView android:id="@+id/tvMapTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/ui_fragment_map_1" android:textColor="@color/sm_text" android:textSize="20sp" android:textStyle="bold" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnMapMode" style="@style/Widget.MaterialComponents.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/map_show_live" android:textAllCaps="false" />
+        </LinearLayout>
+        <com.smartmarket.kiosk.ui.TampilanPeta android:id="@+id/mapView" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+    </LinearLayout>
+    <ScrollView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="8dp">
+            <com.google.android.material.card.MaterialCardView android:id="@+id/cardStatus" android:layout_width="match_parent" android:layout_height="wrap_content" app:cardBackgroundColor="@color/sm_surface" app:cardCornerRadius="14dp" app:cardElevation="0dp" app:strokeColor="@color/sm_divider" app:strokeWidth="1dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                    <!-- Posisi asli ditulis terpisah dari denah contoh. -->
+                    <TextView android:id="@+id/tvUwbStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/sm_muted" android:textSize="12sp" tools:text="UWB: posisi belum tersedia" />
+                    <TextView android:id="@+id/tvNavStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textColor="@color/sm_text" android:textSize="14sp" android:textStyle="bold" tools:text="Trolley status: Navigating..." />
+                    <LinearLayout android:id="@+id/productDestination" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone" tools:visibility="visible">
+                        <ImageView android:id="@+id/imgDestinationProduct" android:layout_width="56dp" android:layout_height="56dp" android:background="@color/white" android:contentDescription="@string/ui_fragment_map_2" android:scaleType="fitCenter" tools:src="@drawable/ayambawang" />
+                        <TextView android:id="@+id/tvDestinationProduct" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:textColor="@color/sm_text" android:textSize="14sp" android:textStyle="bold" tools:text="Indomie Chicken &amp; Onion Instant Noodles 69 g" />
+                    </LinearLayout>
+                    <TextView android:id="@+id/tvRouteInfo" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/sm_muted" android:textSize="12sp" android:visibility="gone" tools:text="Route: 3 steps · estimated distance 12 units" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+            <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:scrollbars="none">
+                <LinearLayout android:id="@+id/chipDestinations" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="8dp" />
+            </HorizontalScrollView>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal" android:padding="16dp">
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnStart" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:enabled="false" android:text="@string/ui_fragment_map_3" app:backgroundTint="@color/sm_green" app:cornerRadius="12dp" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnCancel" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:text="@string/ui_fragment_map_4" android:textColor="@color/sm_error" app:strokeColor="@color/sm_error" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

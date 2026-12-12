@@ -1,0 +1,171 @@
+// Aplikasi pelanggan: akun, katalog dan riwayat memakai API; fitur lain menunggu integrasi server.
+package com.smartmarket.kiosk
+
+import android.os.Bundle
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.content.res.ColorStateList
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.NumberFormat
+import java.util.Locale
+
+class CustomerActivity : AppCompatActivity() {
+    private val ink = Color.rgb(25, 56, 59)
+    private val teal = Color.rgb(8, 127, 134)
+    private val muted = Color.rgb(89, 112, 111)
+    private val pale = Color.rgb(229, 241, 239)
+    private val client = OkHttpClient()
+    private var token: String? = null // Sesi disimpan di memori saja.
+    private var name = ""
+    private lateinit var root: LinearLayout
+    private lateinit var content: LinearLayout
+    private lateinit var navigation: LinearLayout
+    private var page = "Products"
+    private val prefs by lazy { getSharedPreferences("customer_settings", MODE_PRIVATE) }
+    private val base: String get() = prefs.getString("server", "https://103-155-224-184.sslip.io")!!.trimEnd('/')
+
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); shell(); showProducts() }
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    private fun shape(color: Int, radius: Int = 16) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+    private fun text(value: String, size: Float = 16f, bold: Boolean = false): TextView = TextView(this).apply {
+        text = value; textSize = size; setTextColor(ink); if (bold) setTypeface(null, Typeface.BOLD); setLineSpacing(dp(2).toFloat(), 1f)
+    }
+    private fun button(label: String, action: () -> Unit) = TextView(this).apply {
+        text = label; textSize = 15f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+        setTextColor(Color.WHITE); minHeight = dp(52); setPadding(dp(20),dp(12),dp(20),dp(12))
+        background = RippleDrawable(ColorStateList.valueOf(0x33000000), shape(teal, 12), null)
+        isClickable = true; isFocusable = true; setOnClickListener { action() }
+    }
+    private fun shell() {
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(246,249,248)) }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(24), dp(22), dp(32)) }
+        scroll.addView(content); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        navigation = LinearLayout(this).apply { gravity = Gravity.CENTER; setBackgroundColor(Color.WHITE); setPadding(dp(8), dp(6), dp(8), dp(6)) }
+        listOf("Products" to { showProducts() }, "Cart" to { showCart() }, "History" to { showHistory() }, "Account" to { showAccount() }).forEach { (label, action) ->
+            navigation.addView(TextView(this).apply {
+                text = label; tag = label; gravity = Gravity.CENTER; textSize = 12f; minHeight = dp(52)
+                isClickable = true; isFocusable = true; contentDescription = label; setOnClickListener { action() }
+            }, LinearLayout.LayoutParams(0, dp(56), 1f))
+        }
+        root.addView(navigation); setContentView(root)
+    }
+    private fun clear(title: String, description: String) {
+        page = when(title) { "Your cart" -> "Cart"; "Shopping history" -> "History"; "Welcome back", "Create account", "Server settings" -> "Account"; else -> title }
+        for (i in 0 until navigation.childCount) (navigation.getChildAt(i) as TextView).apply {
+            val selected = tag == page; setTextColor(if(selected) teal else muted); setTypeface(null, if(selected) Typeface.BOLD else Typeface.NORMAL)
+            background = shape(if(selected) pale else Color.WHITE, 12); isSelected = selected
+        }
+        content.removeAllViews()
+        val brand = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
+        brand.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher); scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = null }, LinearLayout.LayoutParams(dp(40),dp(40)))
+        brand.addView(text("SMART MARKET", 12f, true).apply { setTextColor(teal); letterSpacing = .08f; setPadding(dp(10),0,0,0) })
+        content.addView(brand); space(28)
+        content.addView(text(title, 28f, true)); space(6); content.addView(text(description, 15f).apply { setTextColor(muted) }); space(24)
+    }
+    private fun space(height: Int = 12) { content.addView(View(this), LinearLayout.LayoutParams(1, dp(height))) }
+    private fun card(title: String, details: String) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(18)); background = shape(Color.WHITE, 16) }
+        box.addView(text(title, 17f, true)); box.addView(text(details, 14f).apply { setTextColor(muted); setPadding(0,dp(6),0,0) }); content.addView(box); space()
+    }
+    private fun input(hintText: String, secret: Boolean = false): EditText {
+        content.addView(text(hintText, 14f, true)); space(6)
+        return EditText(this).apply {
+        hint = hintText; textSize = 16f; setSingleLine(); minHeight = dp(52); setPadding(dp(14),0,dp(14),0); background = shape(Color.WHITE, 10)
+        inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT
+        content.addView(this); space(16)
+        }
+    }
+    private fun request(path: String, body: JSONObject? = null, done: (String?, String?) -> Unit) {
+        val url = base + path
+        if (!url.startsWith("https://")) { done(null, "Use an HTTPS server address."); return }
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val builder = Request.Builder().url(url)
+                    token?.let { builder.header("Authorization", "Bearer $it") }
+                    if (body != null) builder.post(body.toString().toRequestBody("application/json".toMediaType()))
+                    client.newCall(builder.build()).execute().use { response ->
+                        val data = response.body?.string().orEmpty()
+                        if (response.isSuccessful) Pair(data, null) else Pair(null, "Server error (${response.code}). Check your details or server connection.")
+                    }
+                } catch (e: Exception) { Pair(null, "Cannot connect to the server. Check the server address and network.") }
+            }
+            done(result.first, result.second)
+        }
+    }
+    private fun showProducts() {
+        clear("Products", "Browse products available from the shop server.")
+        if (token == null) {
+            card("Sign in to view products", "The shop server requires an account before it shares its catalog.")
+            content.addView(button("Sign in") { showAuth(false) })
+            return
+        }
+        val status = text("Loading products...", 15f).apply { setTextColor(muted) }; content.addView(status)
+        request("/api/catalog") { data, error ->
+            if (status.parent == null) return@request
+            status.text = error ?: ""
+            if (error != null) { space(16); content.addView(button("Try again") { showProducts() }) }
+            if (data != null) try {
+                val list = JSONArray(data)
+                if (list.length() == 0) status.text = "No products are available yet."
+                for (i in 0 until list.length()) {
+                    val p = list.getJSONObject(i)
+                    val price = NumberFormat.getCurrencyInstance(Locale("id", "ID")).apply { maximumFractionDigits = 0 }.format(p.optLong("price"))
+                    card(p.optString("product_name"), "$price  •  Stock: ${p.optInt("stock")}")
+                }
+            } catch (e: Exception) { status.text = "The product data could not be read." }
+        }
+    }
+    private fun showCart() {
+        clear("Your cart", "Your trolley items will appear here when your account is connected to a trolley.")
+        card("Trolley connection unavailable", "Automatic cart sync is not available yet. The server must securely link your account to your trolley session.")
+        if (token == null) content.addView(button("Sign in") { showAuth(false) })
+    }
+    private fun showHistory() {
+        clear("Shopping history", "Review orders from your account.")
+        if (token == null) { card("Sign in to see your orders", "Your history is linked to your account."); content.addView(button("Sign in") { showAuth(false) }); return }
+        card("History not available yet", "The current shop server does not provide a customer history connection to this app yet.")
+    }
+    private fun showAccount() {
+        clear("Account", if (token == null) "Sign in to access your account." else "Signed in as $name")
+        if (token == null) { content.addView(button("Sign in") { showAuth(false) }); space(10); card("Create account", "Account registration is not available on the connected shop server yet.") }
+        else content.addView(button("Sign out") { token = null; name = ""; showAccount() })
+        space(16); card("Payment methods", "Card and debit payment setup will be available after a secure payment provider is connected. Do not enter card details here.")
+        content.addView(button("Server settings") { showServer() })
+    }
+    private fun showAuth(register: Boolean) {
+        clear(if (register) "Create account" else "Welcome back", "Your account is used for your shopping history and future member benefits.")
+        val username = input("Username"); val password = input("Password", true)
+        val message = text("", 14f); content.addView(message)
+        val submit = button(if (register) "Create account" else "Sign in") {
+            val body = JSONObject().put("username", username.text.toString().trim()).put("password", password.text.toString())
+            message.text = "Connecting..."
+            request("/api/login", body) { data, error ->
+                password.text.clear(); if (data == null) message.text = error else try { val result = JSONObject(data); token = result.getString("token"); name = result.optString("name", username.text.toString()); showAccount() } catch (e: Exception) { message.text = "The sign-in response could not be read." }
+            }
+        }
+        content.addView(submit)
+    }
+    private fun showServer() {
+        clear("Server settings", "Enter the HTTPS address of the customer API server.")
+        val address = input("HTTPS server address"); address.setText(base)
+        content.addView(button("Save server") { val value = address.text.toString().trim().trimEnd('/'); if (value.startsWith("https://")) { prefs.edit().putString("server", value).apply(); token = null; showAccount() } else Toast.makeText(this, "HTTPS is required", Toast.LENGTH_LONG).show() })
+    }
+}
