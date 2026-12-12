@@ -2,6 +2,8 @@
 package com.smartmarket.kiosk
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -37,6 +39,8 @@ class CustomerActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
     private lateinit var navigation: LinearLayout
     private var page = "Products"
+    private val refreshHandler = Handler(Looper.getMainLooper())
+    private var pageGeneration = 0
     private val prefs by lazy { getSharedPreferences("customer_settings", MODE_PRIVATE) }
     private val base: String get() = prefs.getString("server", "https://103-155-224-184.sslip.io")!!.trimEnd('/')
 
@@ -67,6 +71,8 @@ class CustomerActivity : AppCompatActivity() {
         root.addView(navigation); setContentView(root)
     }
     private fun clear(title: String, description: String) {
+        pageGeneration++
+        refreshHandler.removeCallbacksAndMessages(null)
         page = when(title) { "Your cart" -> "Cart"; "Shopping history" -> "History"; "Welcome back", "Create account", "Server settings" -> "Account"; else -> title }
         for (i in 0 until navigation.childCount) (navigation.getChildAt(i) as TextView).apply {
             val selected = tag == page; setTextColor(if(selected) teal else muted); setTypeface(null, if(selected) Typeface.BOLD else Typeface.NORMAL)
@@ -135,17 +141,51 @@ class CustomerActivity : AppCompatActivity() {
     }
     private fun showCart() {
         clear("Your cart", "Your trolley items will appear here when your account is connected to a trolley.")
-        card("Trolley connection unavailable", "Automatic cart sync is not available yet. The server must securely link your account to your trolley session.")
-        if (token == null) content.addView(button("Sign in") { showAuth(false) })
+        if (token == null) { card("Sign in to view your cart", "Use the same account as your trolley."); content.addView(button("Sign in") { showAuth(false) }); return }
+        val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; content.addView(area)
+        val generation = pageGeneration
+        fun loadCart() {
+            request("/api/trolleys") { data, error ->
+                if (generation != pageGeneration) return@request
+                if (data == null) { area.removeAllViews(); area.addView(text(error ?: "Unable to load trolley.", 15f)); refreshHandler.postDelayed({ loadCart() }, 5000); return@request }
+                val trolley = try { val list = JSONArray(data); (0 until list.length()).map { list.getJSONObject(it) }.firstOrNull { !it.isNull("my_session") && it.optString("my_session").isNotBlank() } } catch (_: Exception) { null }
+                if (trolley == null) { area.removeAllViews(); area.addView(text("No active trolley for this account. Connect a trolley to begin.", 15f)); refreshHandler.postDelayed({ loadCart() }, 5000); return@request }
+                val session = trolley.optString("my_session")
+                if (!session.matches(Regex("[a-fA-F0-9]{32}"))) { area.removeAllViews(); area.addView(text("Invalid trolley session.", 15f)); return@request }
+                request("/api/sessions/$session") { body, cartError ->
+                    if (generation != pageGeneration) return@request
+                    area.removeAllViews()
+                    if (body == null) area.addView(text(cartError ?: "Unable to load cart.", 15f))
+                    else try {
+                        val cart = JSONObject(body); val items = cart.getJSONArray("items")
+                        area.addView(text("Trolley ${trolley.optString("id")}", 16f, true))
+                        if (items.length() == 0) area.addView(text("Your trolley is empty.", 15f))
+                        for (i in 0 until items.length()) { val item = items.getJSONObject(i); area.addView(text("${item.optString("name")}   ${money(item.optLong("price_idr"))}", 16f).apply { setPadding(0,dp(12),0,dp(12)) }) }
+                        area.addView(text("Total  ${money(cart.optLong("total_idr"))}", 18f, true).apply { setPadding(0,dp(16),0,0) })
+                    } catch (_: Exception) { area.addView(text("Cart data could not be read.", 15f)) }
+                    refreshHandler.postDelayed({ loadCart() }, 5000)
+                }
+            }
+        }
+        area.addView(text("Loading trolley...", 15f)); loadCart()
     }
+    private fun money(value: Long): String = NumberFormat.getCurrencyInstance(Locale("id", "ID")).apply { maximumFractionDigits = 0 }.format(value)
     private fun showHistory() {
         clear("Shopping history", "Review orders from your account.")
         if (token == null) { card("Sign in to see your orders", "Your history is linked to your account."); content.addView(button("Sign in") { showAuth(false) }); return }
-        card("History not available yet", "The current shop server does not provide a customer history connection to this app yet.")
+        val status = text("Loading orders...", 15f); content.addView(status)
+        request("/api/payments") { data, error ->
+            if (status.parent == null) return@request
+            status.text = error ?: ""
+            if (data != null) try {
+                val list = JSONArray(data); if (list.length() == 0) status.text = "No orders yet."
+                for (i in 0 until list.length()) { val order = list.getJSONObject(i); card("Order ${order.optString("id").takeLast(8)}", "${order.optString("created_at").take(10)}  •  ${money(order.optLong("total_idr"))}  •  ${order.optString("status")}") }
+            } catch (_: Exception) { status.text = "The order data could not be read." }
+        }
     }
     private fun showAccount() {
         clear("Account", if (token == null) "Sign in to access your account." else "Signed in as $name")
-        if (token == null) { content.addView(button("Sign in") { showAuth(false) }); space(10); card("Create account", "Account registration is not available on the connected shop server yet.") }
+        if (token == null) { content.addView(button("Sign in") { showAuth(false) }); space(10); content.addView(button("Create account") { showAuth(true) }) }
         else content.addView(button("Sign out") { token = null; name = ""; showAccount() })
         space(16); card("Payment methods", "Card and debit payment setup will be available after a secure payment provider is connected. Do not enter card details here.")
         content.addView(button("Server settings") { showServer() })
@@ -157,8 +197,8 @@ class CustomerActivity : AppCompatActivity() {
         val submit = button(if (register) "Create account" else "Sign in") {
             val body = JSONObject().put("username", username.text.toString().trim()).put("password", password.text.toString())
             message.text = "Connecting..."
-            request("/api/login", body) { data, error ->
-                password.text.clear(); if (data == null) message.text = error else try { val result = JSONObject(data); token = result.getString("token"); name = result.optString("name", username.text.toString()); showAccount() } catch (e: Exception) { message.text = "The sign-in response could not be read." }
+            request(if (register) "/api/register" else "/api/login", body) { data, error ->
+                password.text.clear(); if (data == null) message.text = error else if (register) { showAuth(false); Toast.makeText(this, "Account created. Please sign in.", Toast.LENGTH_LONG).show() } else try { val result = JSONObject(data); token = result.getString("token"); name = result.optString("name", username.text.toString()); showAccount() } catch (e: Exception) { message.text = "The sign-in response could not be read." }
             }
         }
         content.addView(submit)
@@ -168,4 +208,5 @@ class CustomerActivity : AppCompatActivity() {
         val address = input("HTTPS server address"); address.setText(base)
         content.addView(button("Save server") { val value = address.text.toString().trim().trimEnd('/'); if (value.startsWith("https://")) { prefs.edit().putString("server", value).apply(); token = null; showAccount() } else Toast.makeText(this, "HTTPS is required", Toast.LENGTH_LONG).show() })
     }
+    override fun onDestroy() { refreshHandler.removeCallbacksAndMessages(null); super.onDestroy() }
 }
