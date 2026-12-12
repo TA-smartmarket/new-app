@@ -15,6 +15,8 @@ import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
@@ -29,14 +31,25 @@ import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
+// Menjaga sesi selama activity dibuat ulang, misalnya saat kamera mengubah orientasi.
+class CustomerSession : ViewModel() {
+    var token: String? = null
+    var name: String = ""
+}
+
 class CustomerActivity : AppCompatActivity() {
     private val ink = Color.rgb(25, 56, 59)
     private val teal = Color.rgb(8, 127, 134)
     private val muted = Color.rgb(89, 112, 111)
     private val pale = Color.rgb(229, 241, 239)
     private val client = OkHttpClient()
-    private var token: String? = null // Sesi disimpan di memori saja.
-    private var name = ""
+    private val session by lazy { ViewModelProvider(this)[CustomerSession::class.java] }
+    private var token: String?
+        get() = session.token
+        set(value) { session.token = value }
+    private var name: String
+        get() = session.name
+        set(value) { session.name = value }
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
     private lateinit var navigation: LinearLayout
