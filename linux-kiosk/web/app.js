@@ -27,6 +27,14 @@ async function startPairing(){
  const welcome=document.querySelector('#welcome'),status=document.querySelector('#pair-status'),qr=document.querySelector('#pair-qr'),retry=document.querySelector('#pair-retry');
  if(!welcome)return;const generation=++pairGeneration;qr.hidden=true;retry.hidden=true;status.textContent='Preparing QR code...';
  try{
+  // The saved shop account is restored asynchronously after the kiosk starts.
+  for(let attempt=0;attempt<15;attempt++){
+   const settings=await (await fetch('/api/settings',{cache:'no-store'})).json();
+   if(settings.shop_connected||!settings.shop_saved)break;
+   status.textContent='Connecting to the shop server...';
+   await new Promise(resolve=>setTimeout(resolve,2000));
+   if(generation!==pairGeneration||!welcome.isConnected)return;
+  }
   const response=await fetch('/api/pair/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const body=await response.json();if(!response.ok)throw Error(body.error||'QR unavailable');
   if(generation!==pairGeneration||!welcome.isConnected)return;qr.src='data:image/png;base64,'+body.image;qr.hidden=false;status.textContent='Scan with the Smart Market app';
   // Refresh before the server deadline to account for network and rendering delay.
