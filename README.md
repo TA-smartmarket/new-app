@@ -10,6 +10,6 @@ Project aplikasi pelanggan Android, layar troli Linux, dan backend pengembangan.
 
 ## Status integrasi
 
-Android menggunakan API server toko untuk login, registrasi, katalog, riwayat pembayaran, dan membaca sesi troli milik akun yang sama. Layar troli menggunakan layanan toko dan UWB. Kode QR pada layar troli masih untuk uji tampilan; penyandingan akun dan sinkronisasi keranjang Android-troli belum tersedia. Diskon dan pembayaran kartu memerlukan integrasi backend. Navigasi fisik dan pembayaran produksi belum tersedia.
+Android menggunakan API server toko untuk login, registrasi, katalog, riwayat pembayaran, dan membaca sesi troli milik akun yang sama. Layar troli menggunakan layanan toko dan UWB. Penyandingan QR menggunakan kode sekali pakai yang kedaluwarsa; Android membaca sesi dan keranjang akun yang tersambung dari server. Kamera HP masih perlu diuji langsung saat memindai layar troli. Diskon dan pembayaran kartu memerlukan integrasi backend. Navigasi fisik dan pembayaran produksi belum tersedia.
 
 Konfigurasi lokal, kredensial, database dan hasil build tidak disertakan.
