@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -38,10 +39,10 @@ class CustomerSession : ViewModel() {
 }
 
 class CustomerActivity : AppCompatActivity() {
-    private val ink = Color.rgb(25, 56, 59)
-    private val teal = Color.rgb(8, 127, 134)
-    private val muted = Color.rgb(89, 112, 111)
-    private val pale = Color.rgb(229, 241, 239)
+    private val ink = Color.rgb(11, 42, 65)
+    private val teal = Color.rgb(0, 128, 128)
+    private val muted = Color.rgb(87, 111, 119)
+    private val pale = Color.rgb(226, 244, 242)
     private val client = OkHttpClient()
     private val session by lazy { ViewModelProvider(this)[CustomerSession::class.java] }
     private var token: String?
@@ -54,6 +55,7 @@ class CustomerActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
     private lateinit var navigation: LinearLayout
     private var page = "Products"
+    private val productImages = android.util.LruCache<String, android.graphics.Bitmap>(12)
     private val refreshHandler = Handler(Looper.getMainLooper())
     private var pageGeneration = 0
     private val qrScanner = registerForActivityResult(ScanContract()) { result ->
@@ -90,14 +92,21 @@ class CustomerActivity : AppCompatActivity() {
         isClickable = true; isFocusable = true; setOnClickListener { action() }
     }
     private fun shell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(246,249,248)) }
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(24), dp(22), dp(32)) }
+        window.statusBarColor = Color.rgb(246, 250, 249)
+        window.navigationBarColor = Color.WHITE
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(246,250,249)) }
+        val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(20), dp(22), dp(32)) }
         scroll.addView(content); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        navigation = LinearLayout(this).apply { gravity = Gravity.CENTER; setBackgroundColor(Color.WHITE); setPadding(dp(8), dp(6), dp(8), dp(6)) }
+        navigation = LinearLayout(this).apply { gravity = Gravity.CENTER; setBackgroundColor(Color.WHITE); setPadding(dp(8), dp(5), dp(8), dp(7)); elevation = dp(8).toFloat() }
         listOf("Products" to { showProducts() }, "Cart" to { showCart() }, "History" to { showHistory() }, "Account" to { showAccount() }).forEach { (label, action) ->
+            val icon = when(label) { "Products" -> android.R.drawable.ic_menu_view; "Cart" -> android.R.drawable.ic_menu_agenda; "History" -> android.R.drawable.ic_menu_recent_history; else -> android.R.drawable.ic_menu_myplaces }
             navigation.addView(TextView(this).apply {
-                text = label; tag = label; gravity = Gravity.CENTER; textSize = 12f; minHeight = dp(52)
+                text = label; tag = label; gravity = Gravity.CENTER; textSize = 11f; minHeight = dp(52); compoundDrawablePadding = dp(2)
+                val drawable = androidx.core.content.ContextCompat.getDrawable(this@CustomerActivity, icon)?.mutate()
+                drawable?.setBounds(0, 0, dp(20), dp(20)); setCompoundDrawables(null, drawable, null, null)
                 isClickable = true; isFocusable = true; contentDescription = label; setOnClickListener { action() }
             }, LinearLayout.LayoutParams(0, dp(56), 1f))
         }
@@ -109,24 +118,28 @@ class CustomerActivity : AppCompatActivity() {
         page = when(title) { "Your cart" -> "Cart"; "Shopping history" -> "History"; "Welcome back", "Create account", "Server settings" -> "Account"; else -> title }
         for (i in 0 until navigation.childCount) (navigation.getChildAt(i) as TextView).apply {
             val selected = tag == page; setTextColor(if(selected) teal else muted); setTypeface(null, if(selected) Typeface.BOLD else Typeface.NORMAL)
+            compoundDrawables[1]?.setTint(if(selected) teal else muted)
             background = shape(if(selected) pale else Color.WHITE, 12); isSelected = selected
         }
         content.removeAllViews()
         val brand = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-        brand.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher); scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = null }, LinearLayout.LayoutParams(dp(40),dp(40)))
-        brand.addView(text("SMART MARKET", 12f, true).apply { setTextColor(teal); letterSpacing = .08f; setPadding(dp(10),0,0,0) })
-        content.addView(brand); space(28)
-        content.addView(text(title, 28f, true)); space(6); content.addView(text(description, 15f).apply { setTextColor(muted) }); space(24)
+        brand.addView(ImageView(this).apply { setImageResource(R.drawable.logo_smart_market); scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = null }, LinearLayout.LayoutParams(dp(42),dp(42)))
+        val identity = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+        identity.addView(text("SMART MARKET", 13f, true).apply { letterSpacing = .06f })
+        identity.addView(text("Your shopping companion", 11f).apply { setTextColor(muted) })
+        brand.addView(identity)
+        content.addView(brand); space(24)
+        content.addView(text(title, 27f, true)); space(6); content.addView(text(description, 15f).apply { setTextColor(muted) }); space(24)
     }
     private fun space(height: Int = 12) { content.addView(View(this), LinearLayout.LayoutParams(1, dp(height))) }
     private fun card(title: String, details: String) {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(18)); background = shape(Color.WHITE, 16) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(18)); background = shape(Color.WHITE, 16); elevation = dp(2).toFloat() }
         box.addView(text(title, 17f, true)); box.addView(text(details, 14f).apply { setTextColor(muted); setPadding(0,dp(6),0,0) }); content.addView(box); space()
     }
     private fun input(hintText: String, secret: Boolean = false): EditText {
         content.addView(text(hintText, 14f, true)); space(6)
         return EditText(this).apply {
-        hint = hintText; textSize = 16f; setSingleLine(); minHeight = dp(52); setPadding(dp(14),0,dp(14),0); background = shape(Color.WHITE, 10)
+        hint = hintText; textSize = 16f; setSingleLine(); minHeight = dp(52); setPadding(dp(14),0,dp(14),0); background = shape(Color.WHITE, 12); setTextColor(ink); setHintTextColor(muted)
         inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT
         content.addView(this); space(16)
         }
@@ -160,6 +173,29 @@ class CustomerActivity : AppCompatActivity() {
             done(result.first, result.second)
         }
     }
+    // Foto dibatasi ke alamat produk di server toko, lalu disimpan sementara di memori.
+    private fun productCard(product: JSONObject) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(12), dp(14), dp(12)); background = shape(Color.WHITE, 18); elevation = dp(2).toFloat() }
+        val photo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; background = shape(pale, 12); contentDescription = null; setPadding(dp(6), dp(6), dp(6), dp(6)) }
+        row.addView(photo, LinearLayout.LayoutParams(dp(76), dp(76)))
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
+        info.addView(text(product.optString("product_name", "Product"), 16f, true))
+        info.addView(text(money(product.optLong("price")), 16f, true).apply { setTextColor(teal); setPadding(0, dp(4), 0, 0) })
+        info.addView(text("Stock: ${product.optInt("stock")}", 12f).apply { setTextColor(muted); setPadding(0, dp(2), 0, 0) })
+        row.addView(info, LinearLayout.LayoutParams(0, -2, 1f)); content.addView(row); space(10)
+        val imagePath = product.optString("image_url", "")
+        if (!imagePath.matches(Regex("/api/product-images/[0-9]+(\\?v=[0-9]+)?"))) return
+        val url = base + imagePath
+        productImages.get(url)?.let { photo.setImageBitmap(it); return }
+        lifecycleScope.launch {
+            val bitmap = withContext(Dispatchers.IO) {
+                try { client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                    if (!response.isSuccessful) null else response.body?.byteStream()?.use { BitmapFactory.decodeStream(it) }
+                } } catch (_: Exception) { null }
+            }
+            if (bitmap != null) { productImages.put(url, bitmap); if (photo.isAttachedToWindow) photo.setImageBitmap(bitmap) }
+        }
+    }
     private fun showProducts() {
         clear("Products", "Browse products available from the shop server.")
         if (token == null) {
@@ -177,8 +213,7 @@ class CustomerActivity : AppCompatActivity() {
                 if (list.length() == 0) status.text = "No products are available yet."
                 for (i in 0 until list.length()) {
                     val p = list.getJSONObject(i)
-                    val price = NumberFormat.getCurrencyInstance(Locale("id", "ID")).apply { maximumFractionDigits = 0 }.format(p.optLong("price"))
-                    card(p.optString("product_name"), "$price  •  Stock: ${p.optInt("stock")}")
+                    productCard(p)
                 }
             } catch (e: Exception) { status.text = "The product data could not be read." }
         }
