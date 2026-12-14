@@ -219,6 +219,25 @@ Respons kesalahan aplikasi berbentuk objek dengan properti `error`. Pilih tindak
 
 ## Bridge RFID MQTT
 
+Bridge (`rfid_bridge.py`) membaca data perangkat dari broker MQTT, mengubah keranjang lewat API, dan menyimpan data sensor ke MySQL.
+
+| Topik | Pengirim | Yang dilakukan bridge |
+| --- | --- | --- |
+| `smartmarket/trolley/TROLLEY_SENSOR_01/event` | ESP32 RFID + timbangan (`rfid-v1`) | `ITEM_ADDED` menjadi `ADD`, `ITEM_REMOVED` menjadi `REMOVE`. Berat disimpan di `sc_weight_events`. |
+| `smartmarket/trolley/TROLLEY_SENSOR_01/status` | ESP32 RFID + timbangan | Status online/offline di panel admin |
+| `uwb/home/navigation/position` | Server UWB | Posisi troli disimpan di `sc_trolley_positions`, paling sering sekali per detik |
+| `smart_trolley/TROLLEY_01/telemetry` | ESP32 motor (`wideband-navigation`) | Status online troli di panel admin |
+
+`RFID_SCAN` saja tidak mengubah keranjang: firmware baru mengirim `ITEM_ADDED`/`ITEM_REMOVED` setelah beratnya cocok. Pesan yang terkirim dua kali dikenali dari `boot_id` + `seq`. Bila API sedang restart, bridge mencoba lagi selama beberapa detik. Bila MySQL terganggu, keranjang tetap berjalan dan hanya riwayat sensor yang tidak tercatat.
+
+**Waktu.** `received_at` adalah jam server (UTC) saat pesan tiba. Jam perangkat tidak dipakai, jadi tiap ESP32 boleh memiliki jam berbeda. `device_uptime_ms` hanya untuk diagnosis.
+
+**Pemasangan.** Jalankan `06-sensor-iot.sql` satu kali, salin `rfid_bridge.py` dan `sensor_store.py`, lalu `sudo systemctl restart smart-trolley-rfid-bridge`. Tes: `python -m unittest test_rfid_bridge`.
+
+Broker menerima dua jalur, keduanya memakai username dan password: port `8883` (MQTTS, terenkripsi) dan port `1883` (tanpa enkripsi). Klien tidak memerlukan sertifikat sendiri.
+
+Format scan lama berikut tetap didukung:
+
 ESP32 troli 01 menerbitkan scan ke topik `smartmarket/trolley/TROLLEY_SENSOR_01/rfid` (atau `/scan`) dengan JSON `{"rfid_uid":"TAG-001","action":"ADD"}`. `action` dapat berupa `ADD` atau `REMOVE`. Scan tidak boleh dikirim sebagai retained message. Bridge VPS meneruskan scan ke `POST /api/device/rfid/scan` menggunakan token perangkat RFID yang dibatasi pada `TROLLEY-01`; payload API adalah `{"trolley_id":"TROLLEY-01","rfid_uid":"TAG-001","action":"ADD"}`. Endpoint memerlukan header `X-Device-Token`, sesi belanja aktif pada troli, dan produk dengan `PRODUCTS.rfid_tag` yang sama. Respons `200` berisi isi keranjang; `409` berarti belum ada sesi atau keranjang terkunci. `rfid_enabled=false` menghentikan pemindaian. Scan retained diabaikan agar scan lama tidak diputar ulang setelah bridge restart.
 
 Pendaftaran pelanggan `POST /api/register` mengirim `username`, `password`, `email`, dan `phone` (awalan `0` atau `+62`). Respons berisi `account_id`; waktu pendaftaran (`created_at`) tersimpan di MySQL. `POST /api/login` mengembalikan `role`, `account_id`, dan `must_change_password`. Kata sandi disimpan sebagai hash PBKDF2, sehingga tidak dapat dibaca kembali oleh admin. `POST /api/account/change-password` menerima `current_password` dan `new_password`; token login lama dicabut setelah berhasil.
