@@ -55,6 +55,10 @@ async function main() {
   assert.equal(await evaluate(`(() => {const x=document.querySelector('#search');x.value='chitato';x.dispatchEvent(new Event('input',{bubbles:true}));return document.querySelectorAll('.product').length})()`),1);
   await evaluate(`document.querySelector('[data-product="p3"]').click()`);
   assert.equal(await evaluate(`document.querySelector('h1').textContent.includes('Chitato')`),true);
+  assert.equal(await evaluate(`document.querySelector('.text-button').textContent.trim()`),'\u2190 Back to products','back button should show an arrow');
+  await evaluate(`document.querySelector('.text-button').click()`);
+  assert.equal(await evaluate(`!!document.querySelector('#search')`),true,'back button must return to the product list');
+  await evaluate(`document.querySelector('[data-product=\"p3\"]').click()`);
   assert.equal(await evaluate(`document.querySelector('[data-navigate]')===null`),true,'unavailable navigation must not simulate motion');
   await evaluate(`document.querySelector('[data-page="map"]').click()`);
   assert.equal(await evaluate(`document.querySelectorAll('.store-layout .shelf').length`),3,'store layout must contain the three original shelves');
