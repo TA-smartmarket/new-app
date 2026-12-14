@@ -32,3 +32,6 @@
 .layout-destination{fill:#f28b18;stroke:#fff;stroke-width:4}
 
 .detail-action{padding-top:20px}.detail-go{width:100%;border-radius:28px}
+
+/* Kartu tetap cepat di board tanpa akselerasi: blur hanya di perangkat biasa. */
+.product{position:relative;overflow:hidden}.product-content{display:flex;flex-direction:column;height:100%}.product-trigger{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;border-radius:inherit}.product-trigger:focus-visible{outline:3px solid #e49c4e;outline-offset:-4px}.product-open .product-content{filter:blur(2px);opacity:.42;pointer-events:none}.product-actions{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:10px;padding:42px 16px 16px;background:rgba(246,251,250,.58)}.product-actions .button{width:100%;margin:0;min-height:46px;border-radius:26px}.product-actions .button:disabled{opacity:.65}.product-close{position:absolute;right:9px;top:8px;border:0;background:#fff;color:#385d5c;border-radius:50%;width:36px;height:36px;font-size:24px;line-height:1}.product-action-hint{text-align:center;color:#385d5c;font-size:11px;line-height:1.2}.low-power .product-open .product-content{filter:none;opacity:.24}.low-power .product-actions{background:rgba(246,251,250,.68)}@media(prefers-reduced-motion:reduce){.product-content{transition:none}}
