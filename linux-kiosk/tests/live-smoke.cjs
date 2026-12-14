@@ -10,13 +10,13 @@ async function main(){
   await run(`document.querySelector('[data-page="settings"]').click()`);
   const formExists=await run(`!!document.querySelector('#shop-login')`);
   if(formExists){const user=JSON.stringify(process.env.SMARTMARKET_TEST_USER), pass=JSON.stringify(process.env.SMARTMARKET_TEST_PASSWORD);await run(`(()=>{const f=document.querySelector('#shop-login');f.elements.username.value=${user};f.elements.password.value=${pass};f.requestSubmit()})()`);}
-  for(let i=0;i<30;i++){if(await run(`document.querySelector('main').textContent.includes('Akun server belanja terhubung')`))break;await new Promise(r=>setTimeout(r,500));}
-  assert.equal(await run(`document.querySelector('main').textContent.includes('Akun server belanja terhubung')`),true,'login failed');
+  for(let i=0;i<30;i++){if(await run(`document.querySelector('main').textContent.includes('Shop server account connected')`))break;await new Promise(r=>setTimeout(r,500));}
+  assert.equal(await run(`document.querySelector('main').textContent.includes('Shop server account connected')`),true,'login failed');
   await run(`document.querySelector('[data-page="home"]').click()`);
   assert.equal(await run(`document.querySelector('main').textContent.includes('Indomie')`),true,'server product not shown');
-  assert.equal(await run(`document.querySelector('main').textContent.includes('Produk server')`),true,'server source not shown');
+  assert.equal(await run(`document.querySelector('main').textContent.includes('Server products')`),true,'server source not shown');
   await run(`document.querySelector('[data-page="cart"]').click()`);
-  assert.equal(await run(`document.querySelector('main').textContent.includes('TROLLEY-02')`),true,'trolley list not shown');
+  assert.equal(await run(`document.querySelector('main').textContent.includes('TROLLEY-01')`),true,'trolley list not shown');
   console.log('Live read-only browser test passed: login, actual catalog, trolley list.');ws.close();
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

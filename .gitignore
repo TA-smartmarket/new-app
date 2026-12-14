@@ -12,6 +12,7 @@ __pycache__/
 *.db
 *.sqlite3
 .mqtt_bridge_credentials
+.rfid_device_token
 .qris_override_test_context.json
 **/backups/
 *.backup*

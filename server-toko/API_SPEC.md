@@ -217,6 +217,10 @@ Respons kesalahan aplikasi berbentuk objek dengan properti `error`. Pilih tindak
 | `503` | `{"error":"QRIS Sandbox belum dikonfigurasi pada server."}` | Hubungi pengelola backend. Gangguan MySQL juga dapat menghasilkan `503` dengan pesan tersendiri. |
 # Akun dan pusat kontrol super admin
 
+## Bridge RFID MQTT
+
+ESP32 troli 01 menerbitkan scan ke topik `smartmarket/trolley/TROLLEY_SENSOR_01/rfid` (atau `/scan`) dengan JSON `{"rfid_uid":"TAG-001","action":"ADD"}`. `action` dapat berupa `ADD` atau `REMOVE`. Scan tidak boleh dikirim sebagai retained message. Bridge VPS meneruskan scan ke `POST /api/device/rfid/scan` menggunakan token perangkat RFID yang dibatasi pada `TROLLEY-01`; payload API adalah `{"trolley_id":"TROLLEY-01","rfid_uid":"TAG-001","action":"ADD"}`. Endpoint memerlukan header `X-Device-Token`, sesi belanja aktif pada troli, dan produk dengan `PRODUCTS.rfid_tag` yang sama. Respons `200` berisi isi keranjang; `409` berarti belum ada sesi atau keranjang terkunci. `rfid_enabled=false` menghentikan pemindaian. Scan retained diabaikan agar scan lama tidak diputar ulang setelah bridge restart.
+
 Pendaftaran pelanggan `POST /api/register` mengirim `username`, `password`, `email`, dan `phone` (awalan `0` atau `+62`). Respons berisi `account_id`; waktu pendaftaran (`created_at`) tersimpan di MySQL. `POST /api/login` mengembalikan `role`, `account_id`, dan `must_change_password`. Kata sandi disimpan sebagai hash PBKDF2, sehingga tidak dapat dibaca kembali oleh admin. `POST /api/account/change-password` menerima `current_password` dan `new_password`; token login lama dicabut setelah berhasil.
 
 Admin dan super admin dapat membaca `GET /api/admin/accounts?page=1&limit=25` dan `GET /api/admin/accounts/{account_id}/purchases`. Daftar akun mencakup ID, username, email, telepon, role, timestamp, jumlah pembelian, dan total pembayaran lunas. Super admin dapat membuat kata sandi sementara melalui `POST /api/super/accounts/{account_id}/reset-password`; nilai hanya muncul pada respons sekali dan pengguna wajib menggantinya. Endpoint ini tidak dapat mereset super admin.

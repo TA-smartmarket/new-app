@@ -101,7 +101,7 @@ def heartbeat(db, token, data):
 
 
 def overview(db):
-    db.execute("SELECT COUNT(*) AS total,COALESCE(SUM(active_session IS NULL),0) AS available FROM sc_trolleys")
+    db.execute("SELECT COUNT(*) AS total,COALESCE(SUM(active_session IS NULL),0) AS available FROM sc_trolleys WHERE is_active=1")
     trolleys = dict(db.fetchone())
     db.execute("SELECT COUNT(*) AS total FROM sc_sessions WHERE state='OPEN'")
     active_sessions = db.fetchone()["total"]
@@ -114,7 +114,12 @@ def overview(db):
     for component in COMPONENTS:
         event = latest.get(component)
         last_seen = event["created_at"] if event else None
-        state = "online" if last_seen and now - last_seen <= timedelta(minutes=2) else "offline"
+        fresh = bool(last_seen and now - last_seen <= timedelta(minutes=2))
+        if component == "RFID":
+            state = (event["event_type"].removeprefix("heartbeat.") if fresh and event["event_type"].startswith("heartbeat.")
+                     else "online" if fresh and event["event_type"] == "scan" else "offline")
+        else:
+            state = "online" if fresh else "offline"
         components.append({"component": component, "state": state, "last_event": event})
     return {"settings": read_settings(db), "trolleys": trolleys,
             "active_sessions": active_sessions, "components": components}

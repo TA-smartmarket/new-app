@@ -405,12 +405,88 @@ function startAccounts() {
  void loadAccounts().catch(e=>showPageError(e.message));
 }
 const settingLabels = {rfid_enabled:"Pembacaan RFID", app_checkout_enabled:"Checkout aplikasi", trolley_sessions_enabled:"Sesi troli", navigation_uwb_enabled:"Navigasi UWB", app_poll_seconds:"Interval polling aplikasi (detik)", uwb_refresh_seconds:"Interval pembaruan UWB (detik)"};
+let memberWorkspaces = [];
+let activeMember = "dika";
+function renderMemberPortal() {
+ let portal = $("member-portal");
+ if (!portal) {
+  portal = document.createElement("section"); portal.id = "member-portal"; portal.className = "admin-card";
+  $("component-grid").after(portal);
+ }
+ portal.replaceChildren();
+ const heading = document.createElement("div"); heading.className = "card-head";
+ const title = document.createElement("div"); title.append(text("span", "RUANG KONFIGURASI & PORTAL ANGGOTA TIM", "section-kicker"), text("h2", "Portal Konfigurasi Tim"), text("p", "Atur tautan web dan parameter perangkat tanpa membuka terminal SSH."));
+ heading.append(title); portal.append(heading);
+ const tabs = document.createElement("div"); tabs.className = "member-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Anggota tim");
+ for (const member of memberWorkspaces) {
+  const tab = text("button", `${member.display_name} (${member.role_label})`);
+  tab.type = "button"; tab.setAttribute("role", "tab"); tab.setAttribute("aria-selected", String(member.member_slug === activeMember));
+  tab.onclick = () => {activeMember = member.member_slug; renderMemberPortal()};
+  tabs.append(tab);
+ }
+ portal.append(tabs);
+ const member = memberWorkspaces.find(item => item.member_slug === activeMember);
+ if (!member) return;
+ const panel = document.createElement("div"); panel.className = "member-panel"; panel.setAttribute("role", "tabpanel");
+ const form = document.createElement("form"); form.className = "stack-form";
+ const urlLabel = text("label", "URL Web Konfigurasi");
+ const urlInput = document.createElement("input"); urlInput.type = "url"; urlInput.name = "external_web_url"; urlInput.placeholder = "https://contoh.domain/editor"; urlInput.value = member.external_web_url || ""; urlInput.maxLength = 2048;
+ urlLabel.append(urlInput); form.append(urlLabel);
+ const open = text("a", "Buka Web Konfigurasi", "member-open-link");
+ if (member.external_web_url) {open.href = member.external_web_url; open.target = "_blank"; open.rel = "noopener noreferrer"}
+ else {open.removeAttribute("href"); open.setAttribute("aria-disabled", "true")}
+ form.append(open, text("h3", "Parameter Konfigurasi Khusus"));
+ const rows = document.createElement("div"); rows.className = "member-param-list";
+ function addRow(key = "", value = "") {
+  const row = document.createElement("div"); row.className = "member-param-row";
+  const keyInput = document.createElement("input"); keyInput.placeholder = "Nama parameter"; keyInput.maxLength = 64; keyInput.value = key; keyInput.setAttribute("aria-label", "Nama parameter");
+  const valueInput = document.createElement("input"); valueInput.placeholder = "Nilai"; valueInput.maxLength = 512; valueInput.value = value; valueInput.setAttribute("aria-label", "Nilai parameter");
+  const remove = text("button", "Hapus"); remove.type = "button"; remove.onclick = () => row.remove();
+  row.append(keyInput, valueInput, remove); rows.append(row);
+ }
+ for (const [key,value] of Object.entries(member.custom_params || {})) addRow(key, value);
+ form.append(rows);
+ const add = text("button", "+ Tambah parameter"); add.type = "button"; add.onclick = () => addRow(); form.append(add);
+ const save = text("button", "Simpan konfigurasi", "primary-button"); save.type = "submit"; form.append(save);
+ const feedback = text("p", "", "feedback"); form.append(feedback);
+ form.onsubmit = async event => {
+  event.preventDefault(); save.disabled = true; feedback.textContent = "";
+  try {
+   const custom_params = {};
+   for (const row of rows.children) {
+    const [keyInput,valueInput] = row.querySelectorAll("input"); const key = keyInput.value.trim();
+    if (!key && !valueInput.value) continue;
+    if (!key || Object.hasOwn(custom_params, key)) throw Error("Nama parameter kosong atau duplikat.");
+    custom_params[key] = valueInput.value;
+   }
+   const updated = await adminApi(`/super/member-workspaces/${member.member_slug}`, "POST", {external_web_url:urlInput.value.trim(),custom_params});
+   memberWorkspaces = memberWorkspaces.map(item => item.member_slug === updated.member_slug ? updated : item);
+   renderMemberPortal();
+   $("member-portal").querySelector(".feedback").textContent = "Konfigurasi tersimpan.";
+  } catch (failure) {feedback.textContent = failure.message; feedback.classList.add("error"); save.disabled = false}
+ };
+ panel.append(form);
+ const activity = document.createElement("div"); activity.className = "member-activity";
+ activity.append(text("h3", "Log error & aktivitas terakhir"));
+ if (!member.activity?.length) activity.append(text("p", "Belum ada aktivitas komponen.", "empty-state"));
+ for (const entry of member.activity || []) {
+  const row = document.createElement("div"); row.className = "member-event";
+  row.append(text("strong", `${entry.component} · ${entry.event_type}`), text("small", formatTime(entry.created_at)), text("span", entry.detail || entry.device_id || "—"));
+  activity.append(row);
+ }
+ panel.append(activity); portal.append(panel);
+}
 async function loadControl() {
- const [overview,tokens,audit] = await Promise.all([adminApi("/super/overview"),adminApi("/super/device-tokens"),adminApi("/super/audit")]);
+ const [overview,tokens,audit,workspaces] = await Promise.all([adminApi("/super/overview"),adminApi("/super/device-tokens"),adminApi("/super/audit"),adminApi("/super/member-workspaces")]);
+ memberWorkspaces = workspaces;
+ renderMemberPortal();
  const grid = $("component-grid"); grid.replaceChildren();
  for (const component of overview.components) {
   const card = document.createElement("article"); card.className = "metric-card";
-  card.append(text("p", component.component), text("strong", component.state === "online" ? "Terhubung" : "Belum terhubung"), text("small", component.last_event ? `Terakhir: ${formatTime(component.last_event.created_at)}` : "Belum ada heartbeat")); grid.append(card);
+  const stateLabel = {online:"Terhubung", warning:"Tidak aktif", error:"Gangguan", offline:"Belum terhubung"};
+  card.append(text("p", component.component), text("strong", stateLabel[component.state] || "Belum terhubung"), text("small", component.last_event ? `Terakhir: ${formatTime(component.last_event.created_at)}` : "Belum ada heartbeat"));
+  if (component.last_event?.detail) card.append(text("small", component.last_event.detail));
+  grid.append(card);
  }
  const settings = $("settings-list"); settings.replaceChildren();
  for (const [key,label] of Object.entries(settingLabels)) {

@@ -6,12 +6,6 @@ import com.smartmarket.kiosk.pengaturan.PengaturanKomponen
 
 class SmartMarketApplication : Application() {
 
-    lateinit var container: PengaturanKomponen
-        private set
-
-    // Dijalankan Android saat komponen dibuat; menyiapkan bagian awal yang diperlukan.
-    override fun onCreate() {
-        super.onCreate()
-        container = PengaturanKomponen(this)
-    }
+    // Layar pelanggan tidak memakai komponen versi lama; jangan memulai simulasi saat aplikasi dibuka.
+    val container: PengaturanKomponen by lazy { PengaturanKomponen(this) }
 }

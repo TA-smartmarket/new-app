@@ -33,6 +33,7 @@ async function main() {
   }
   await evaluate(`document.querySelector('#start-shopping').click()`);
   assert.equal(await evaluate(`document.querySelector('#welcome') === null`),true,'guest option opens app');
+  await evaluate(`products=[{id:'p1',name:'Test product',category:'Food',price:1000},{id:'p2',name:'Second',category:'Food',price:2000},{id:'p3',name:'Chitato',category:'Snack',price:3000},{id:'p4',name:'Fourth',category:'Food',price:4000}];render()`);
   for(const [width,height] of [[320,480],[360,800],[480,320],[800,480],[1280,800],[1920,1080]]) {
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
     await evaluate(`document.querySelector('[data-page="home"]').click()`);
@@ -52,10 +53,8 @@ async function main() {
   assert.equal(await evaluate(`(() => {const x=document.querySelector('#search');x.value='chitato';x.dispatchEvent(new Event('input',{bubbles:true}));return document.querySelectorAll('.product').length})()`),1);
   await evaluate(`document.querySelector('[data-product="p3"]').click()`);
   assert.equal(await evaluate(`document.querySelector('h1').textContent.includes('Chitato')`),true);
-  await evaluate(`document.querySelector('[data-navigate="p3"]').click()`);
-  assert.equal(await evaluate(`document.querySelector('.map-route') !== null`),true);
-  await evaluate(`document.querySelector('[data-action="stop"]').click()`);
-  assert.equal(await evaluate(`document.querySelector('h2').textContent.includes('Simulation stopped')`),true);
+  assert.equal(await evaluate(`document.querySelector('[data-navigate]')===null`),true,'unavailable navigation must not simulate motion');
+  await evaluate(`document.querySelector('[data-page="map"]').click()`);
   await evaluate(`state.liveMap={width_m:6,height_m:9,origin_x_m:0,origin_y_m:0};state.liveScene={scene:{obstacles:[{x:2,y:3,sx:1,sy:2,rot:Math.PI/2,label:'<rak>'},{x:1,y:1,sx:-2,sy:1,rot:0}]}};state.position={x:2,y:3,mapWidth:6,mapHeight:9};state.mapMode='live';render()`);
   assert.equal(await evaluate(`document.querySelector('.live-map').getAttribute('viewBox')`),'0 0 600 900');
   assert.equal(await evaluate(`document.querySelector('.live-map .map-marker').getAttribute('cy')`),'600');
@@ -68,17 +67,14 @@ async function main() {
   await evaluate(`document.querySelector('[data-page="cart"]').click()`);
   assert.equal(await evaluate(`document.querySelector('main').textContent.includes('Connect shop server')`),true);
   await evaluate(`state.shopConnected=true;state.session={id:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',trolley_id:'test'};state.cart={items:[{name:'Test',price_idr:1000}],total_idr:1000};state.cartFetchedAt=Date.now()-16000;render()`);
-  assert.equal(await evaluate(`document.querySelector('[data-action="checkout"]').disabled`),true,'stale cart must block checkout');
+  assert.equal(await evaluate(`document.querySelector('[data-action="checkout"]')===null`),true,'sandbox checkout must not be offered');
   assert.equal(await evaluate(`document.querySelector('main').textContent.includes('Cart data may be outdated')`),true,'stale cart must be clearly labelled');
-  await evaluate(`state.cartFetchedAt=Date.now();window.originalFetch=window.fetch;window.testCheckoutCalls=0;window.fetch=(url,...args)=>String(url)==='/api/shop/checkout'?(window.testCheckoutCalls++,new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify({id:'test-order',status:'PENDING'}),{status:200,headers:{'Content-Type':'application/json'}})),500))):window.originalFetch(url,...args);render();document.querySelector('[data-action="checkout"]').click();render();document.querySelector('[data-action="checkout"]').click()`);
-  await new Promise(r=>setTimeout(r,800));
-  assert.equal(await evaluate(`window.testCheckoutCalls`),1,'checkout must not be sent twice after rerender');
   assert.equal(await evaluate(`(async()=>{const old=window.fetch;let waiting=[];window.fetch=(url,...args)=>String(url).includes('/api/shop/sessions/')?new Promise(resolve=>waiting.push(resolve)):old(url,...args);state.payment=null;const a=loadCart();const b=loadCart();waiting[1](new Response(JSON.stringify({items:[],total_idr:2000,payment:null}),{status:200}));await b;waiting[0](new Response(JSON.stringify({items:[],total_idr:1000,payment:null}),{status:200}));await a;window.fetch=old;return state.cart.total_idr;})()`),2000,'older cart reply must not overwrite newer reply');
   assert.equal(await evaluate(`state.cartFetchedAt > Date.now()-5000`),true,'successful refresh must mark the cart fresh');
-  await evaluate(`window.fetch=window.originalFetch;resetShop()`);
+  await evaluate(`resetShop()`);
   await evaluate(`document.querySelector('[data-page="settings"]').click()`);
   assert.equal(await evaluate(`document.querySelector('main').textContent.includes('UWB positioning server')`),true);
-  console.log('Browser smoke tests passed: 6 viewport sizes, search, product, route, STOP, UWB map, stale position, cart, settings.');
+  console.log('Browser smoke tests passed: 6 viewport sizes, search, product, UWB map, stale position, cart, settings.');
   ws.close();
 }
 main().catch(e=>{console.error(e);process.exit(1)});

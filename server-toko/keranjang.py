@@ -49,7 +49,7 @@ def edit_cart(db, session_id, user_id, data):
         if not re.fullmatch(r"[1-9][0-9]{0,17}", str(product)):
             raise ApiError(400, "product_id tidak valid.")
         selector, value = "product_id", int(product)
-    db.execute(f"SELECT product_id,rfid_tag,stock,price FROM PRODUCTS WHERE {selector}=%s FOR UPDATE", (value,))
+    db.execute(f"SELECT product_id,rfid_tag,stock,price FROM PRODUCTS WHERE {selector}=%s AND is_active=1 FOR UPDATE", (value,))
     matches = db.fetchall()
     if not matches:
         raise ApiError(404, "Produk tidak ditemukan di katalog.")

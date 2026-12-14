@@ -20,6 +20,7 @@ from mysql.connector.errorcode import ER_DUP_ENTRY, ER_NO_SUCH_TABLE
 from akun_mysql import SCHEMA, authenticate, contact_details, credentials, insert_account, password_hash, prompt_admin, verify_password
 import midtrans_qris
 import control_center
+import member_workspaces
 from pairing import PairingStore, PairingError
 from keranjang import ApiError, cart, close_session, edit_cart, reset_trolley, session_for_update
 from cek_mysql import app_password, connect_mysql
@@ -144,7 +145,7 @@ class Api(BaseHTTPRequestHandler):
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 
     def admin_product(self, db, product_id):
-        db.execute("SELECT product_id,rfid_tag,product_name,price,stock FROM PRODUCTS WHERE product_id=%s", (product_id,))
+        db.execute("SELECT product_id,rfid_tag,product_name,price,stock FROM PRODUCTS WHERE product_id=%s AND is_active=1", (product_id,))
         row = db.fetchone()
         if not row:
             raise ApiError(404, "Produk tidak ditemukan.")
@@ -236,11 +237,14 @@ class Api(BaseHTTPRequestHandler):
     @handle_database_errors
     def do_GET(self):
         path = urlparse(self.path).path
-        if path in ("/", "/style.css", "/app.js", "/admin/dashboard", "/admin/inventory", "/admin/bookkeeping", "/admin/accounts", "/admin/control", "/admin/change-password", "/admin.css", "/admin.js"):
+        if path in ("/", "/shop", "/style.css", "/app.js", "/admin/login", "/admin-login.js", "/admin/dashboard", "/admin/inventory", "/admin/bookkeeping", "/admin/accounts", "/admin/control", "/admin/change-password", "/admin.css", "/admin.js"):
             filename, content_type = {
                 "/": ("index.html", "text/html; charset=utf-8"),
+                "/shop": ("index.html", "text/html; charset=utf-8"),
                 "/style.css": ("style.css", "text/css; charset=utf-8"),
                 "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                "/admin/login": ("index.html", "text/html; charset=utf-8"),
+                "/admin-login.js": ("admin-login.js", "text/javascript; charset=utf-8"),
                 "/admin/dashboard": ("admin-dashboard.html", "text/html; charset=utf-8"),
                 "/admin/inventory": ("admin-inventory.html", "text/html; charset=utf-8"),
                 "/admin/bookkeeping": ("admin-bookkeeping.html", "text/html; charset=utf-8"),
@@ -262,6 +266,18 @@ class Api(BaseHTTPRequestHandler):
             return
         if path == "/api/health":
             self.send_json(200, {"status": "ok"})
+            return
+        if path.startswith("/api/config/") and path.count("/") == 3:
+            slug = path.rsplit("/", 1)[-1]
+            member_workspaces.valid_slug(slug)
+            identity = self.signed_in_user()
+            with shopping_cursor(self.server.catalog_password) as db:
+                if not identity or identity.get("role") not in ("admin", "super_admin"):
+                    device = control_center.device_identity(db, self.headers.get("X-Device-Token", ""))
+                    if not device or device["component"] not in member_workspaces.MEMBER_COMPONENTS[slug]:
+                        raise ApiError(401, "Login admin atau token perangkat komponen ini diperlukan.")
+                item = member_workspaces.workspace(db, slug)
+                self.send_json(200, {"member_slug": slug, "custom_params": item["custom_params"], "updated_at": item["updated_at"]})
             return
         if path.startswith("/api/product-images/") and path.count("/") == 3:
             product_id = path.rsplit("/", 1)[-1]
@@ -307,6 +323,11 @@ class Api(BaseHTTPRequestHandler):
                     ORDER BY l.id DESC LIMIT 100""")
                 self.send_json(200, db.fetchall())
             return
+        if path == "/api/super/member-workspaces":
+            self.require_super_admin()
+            with shopping_cursor(self.server.catalog_password) as db:
+                self.send_json(200, [member_workspaces.workspace(db, slug, include_activity=True) for slug in member_workspaces.MEMBER_COMPONENTS])
+            return
         if path == "/api/admin/accounts":
             self.require_admin()
             query = parse_qs(urlparse(self.path).query)
@@ -350,7 +371,7 @@ class Api(BaseHTTPRequestHandler):
         if path == "/api/admin/dashboard":
             self.require_admin()
             with shopping_cursor(self.server.catalog_password) as db:
-                db.execute("SELECT COUNT(*) AS products,COALESCE(SUM(stock),0) AS units,COALESCE(SUM(stock <= 5),0) AS low_stock FROM PRODUCTS")
+                db.execute("SELECT COUNT(*) AS products,COALESCE(SUM(stock),0) AS units,COALESCE(SUM(stock <= 5),0) AS low_stock FROM PRODUCTS WHERE is_active=1")
                 inventory = dict(db.fetchone())
                 db.execute("SELECT COUNT(*) AS transactions,COALESCE(SUM(total_idr),0) AS revenue FROM sc_payments WHERE status='PAID'")
                 sales = dict(db.fetchone())
@@ -407,7 +428,7 @@ class Api(BaseHTTPRequestHandler):
                 with connect_mysql(catalog_password) as catalog, catalog.cursor(dictionary=True) as cursor:
                     cursor.execute("""
                         SELECT product_id, rfid_tag, product_name, price, stock
-                        FROM PRODUCTS ORDER BY product_name, product_id
+                        FROM PRODUCTS WHERE is_active=1 ORDER BY product_name, product_id
                     """)
                     products = cursor.fetchall()
                     for product in products:
@@ -434,6 +455,7 @@ class Api(BaseHTTPRequestHandler):
                     SELECT t.id, t.active_session IS NULL AS available, s.id AS my_session
                     FROM sc_trolleys t LEFT JOIN sc_sessions s ON s.id=t.active_session
                         AND s.user_id=%s AND s.state='OPEN'
+                    WHERE t.is_active=1
                     ORDER BY t.id
                 """, (user_id,))
                 rows = db.fetchall()
@@ -459,7 +481,7 @@ class Api(BaseHTTPRequestHandler):
             elif path == "/api/products":
                 db.execute("""
                     SELECT product_id, product_name AS name, price AS price_idr, rfid_tag AS epc, stock
-                    FROM PRODUCTS ORDER BY product_id
+                    FROM PRODUCTS WHERE is_active=1 ORDER BY product_id
                 """)
                 rows = db.fetchall()
                 self.send_json(200, [dict(row) for row in rows])
@@ -497,6 +519,35 @@ class Api(BaseHTTPRequestHandler):
         if path == "/api/device/heartbeat":
             with shopping_cursor(self.server.catalog_password) as db:
                 self.send_json(200, control_center.heartbeat(db, self.headers.get("X-Device-Token", ""), data))
+            return
+        if path == "/api/device/rfid/scan":
+            if set(data) - {"trolley_id", "rfid_uid", "action"} or not isinstance(data.get("trolley_id"), str):
+                raise ApiError(400, "Kirim trolley_id, rfid_uid, dan action opsional.")
+            trolley_id = data["trolley_id"]
+            if not re.fullmatch(r"TROLLEY-[0-9]{2,4}", trolley_id):
+                raise ApiError(400, "ID troli tidak valid.")
+            if "rfid_uid" not in data or not isinstance(data["rfid_uid"], str):
+                raise ApiError(400, "rfid_uid tidak valid.")
+            with shopping_cursor(self.server.catalog_password) as db:
+                device = control_center.device_identity(db, self.headers.get("X-Device-Token", ""))
+                if not device or device["component"] != "RFID" or device["device_id"] != trolley_id:
+                    raise ApiError(401, "Token RFID untuk troli ini tidak valid.")
+                if not control_center.enabled(db, "rfid_enabled"):
+                    raise ApiError(503, "Pemindaian RFID sementara dinonaktifkan.")
+                db.execute("SELECT active_session FROM sc_trolleys WHERE id=%s AND is_active=1", (trolley_id,))
+                trolley = db.fetchone()
+                if not trolley:
+                    raise ApiError(404, "Troli tidak ditemukan.")
+                if not trolley["active_session"]:
+                    raise ApiError(409, "Belum ada sesi belanja pada troli ini.")
+                db.execute("SELECT user_id FROM sc_sessions WHERE id=%s", (trolley["active_session"],))
+                session = db.fetchone()
+                if not session:
+                    raise ApiError(409, "Sesi troli tidak valid.")
+                event = {"rfid_uid": data["rfid_uid"], "action": data.get("action", "ADD")}
+                summary = edit_cart(db, trolley["active_session"], session["user_id"], event)
+                control_center.record_event(db, "RFID", "scan", trolley_id, event["action"])
+            self.send_json(200, {"session_id": trolley["active_session"], **summary})
             return
         if path in ("/api/register", "/api/login"):
             registering = path == "/api/register"
@@ -598,6 +649,12 @@ class Api(BaseHTTPRequestHandler):
             with shopping_cursor(self.server.catalog_password) as db:
                 self.send_json(200, control_center.update_setting(db, identity, data["key"], data["value"]))
             return
+        if path.startswith("/api/super/member-workspaces/") and path.count("/") == 4:
+            self.require_super_admin()
+            slug = path.rsplit("/", 1)[-1]
+            with shopping_cursor(self.server.catalog_password) as db:
+                self.send_json(200, member_workspaces.update_workspace(db, identity, slug, data))
+            return
         if path == "/api/super/device-tokens":
             self.require_super_admin()
             with shopping_cursor(self.server.catalog_password) as db:
@@ -698,7 +755,7 @@ class Api(BaseHTTPRequestHandler):
             with shopping_cursor(self.server.catalog_password) as db:
                 if not control_center.enabled(db, "trolley_sessions_enabled"):
                     raise ApiError(503, "Pembukaan sesi troli sedang dinonaktifkan.")
-                db.execute("SELECT active_session FROM sc_trolleys WHERE id=%s FOR UPDATE",
+                db.execute("SELECT active_session FROM sc_trolleys WHERE id=%s AND is_active=1 FOR UPDATE",
                            (trolley_id,))
                 trolley = db.fetchone()
                 if not trolley:
