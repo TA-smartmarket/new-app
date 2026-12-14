@@ -37,7 +37,12 @@ async function startPairing(){
    if(result.pending===false){status.textContent='Account connected';resetShop();state.shopConnected=true;await loadShop();render();welcome.remove();main.focus({preventScroll:true});return;}
   }
   if(welcome.isConnected){startPairing();return;}
- }catch(error){if(generation!==pairGeneration||!welcome.isConnected)return;qr.hidden=true;status.textContent=error.message||'QR unavailable';retry.hidden=false;}
+ }catch(error){
+  if(generation!==pairGeneration||!welcome.isConnected)return;
+  qr.hidden=true;status.textContent=error.message||'QR unavailable';retry.hidden=false;
+  // Coba lagi setelah koneksi pulih; tombol manual tetap bisa dipakai.
+  setTimeout(()=>{if(generation===pairGeneration&&welcome.isConnected)startPairing();},10000);
+ }
 }
 document.querySelector('#pair-retry').addEventListener('click',startPairing);
 window.addEventListener('load',startPairing);

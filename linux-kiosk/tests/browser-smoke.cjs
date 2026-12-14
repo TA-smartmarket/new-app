@@ -17,9 +17,10 @@ async function main() {
   await send('Page.enable'); await send('Runtime.enable');
   // Isolate layout tests from the live shop service and never create a real pairing.
   const fixture=fs.readFileSync('web/images/login-test-qr.png').toString('base64');
-  await send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const real=window.fetch;window.fetch=(url,...args)=>String(url)==='/api/pair/start'?Promise.resolve(new Response(JSON.stringify({image:${JSON.stringify(fixture)},expires_in:120}),{status:200,headers:{'Content-Type':'application/json'}})):String(url)==='/api/pair/check'?Promise.resolve(new Response(JSON.stringify({pending:true}),{status:200,headers:{'Content-Type':'application/json'}})):real(url,...args)})()`});
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const real=window.fetch;window.testQrAttempts=0;window.fetch=(url,...args)=>String(url)==='/api/pair/start'?(++window.testQrAttempts===1?Promise.resolve(new Response(JSON.stringify({error:'Temporary outage'}),{status:503,headers:{'Content-Type':'application/json'}})):Promise.resolve(new Response(JSON.stringify({image:${JSON.stringify(fixture)},expires_in:120}),{status:200,headers:{'Content-Type':'application/json'}}))):String(url)==='/api/pair/check'?Promise.resolve(new Response(JSON.stringify({pending:true}),{status:200,headers:{'Content-Type':'application/json'}})):real(url,...args)})()`});
   await send('Page.reload', {ignoreCache:true});
-  await new Promise(r=>setTimeout(r,3200));
+  await new Promise(r=>setTimeout(r,11500));
+  assert.ok(await evaluate(`window.testQrAttempts >= 2`),'QR retries automatically after an outage');
   assert.equal(await evaluate(`!!document.querySelector('#welcome #start-shopping')`),true,'guest option visible');
   assert.equal(await evaluate(`document.querySelector('.test-qr img').naturalWidth > 0`),true,'test QR loaded');
   for (const [width,height] of [[320,480],[360,800],[480,320],[800,480],[1280,800],[1920,1080]]) {
