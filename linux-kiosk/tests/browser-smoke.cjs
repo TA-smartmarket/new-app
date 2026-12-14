@@ -40,6 +40,7 @@ async function main() {
     await evaluate(`document.querySelector('[data-page="home"]').click()`);
     await new Promise(r=>setTimeout(r,300));
     assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'),true,`horizontal overflow at ${width}`);
+    assert.ok(await evaluate(`parseFloat(getComputedStyle(document.querySelector('#connection')).fontSize) >= 10`),`connection label hidden at ${width}`);
     assert.equal(await evaluate('document.querySelectorAll(".product").length'),4);
     const png=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     if (process.env.KIOSK_SCREENSHOTS) fs.writeFileSync(`${process.env.KIOSK_SCREENSHOTS}/preview-${width}.png`,Buffer.from(png.data,'base64'));
