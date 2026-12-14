@@ -28,3 +28,7 @@
 
 /* Pilihan denah dan titik pada peta lama. */
 .map-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.map-caption{margin:14px 0 0}.layout-dot{fill:#568e89;stroke:#fff;stroke-width:2}.layout-node-label{fill:#476564;font-size:19px;font-weight:700}
+
+.layout-destination{fill:#f28b18;stroke:#fff;stroke-width:4}
+
+.detail-action{padding-top:20px}.detail-go{width:100%;border-radius:28px}

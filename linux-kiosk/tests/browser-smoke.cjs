@@ -34,7 +34,7 @@ async function main() {
   }
   await evaluate(`document.querySelector('#start-shopping').click()`);
   assert.equal(await evaluate(`document.querySelector('#welcome') === null`),true,'guest option opens app');
-  await evaluate(`products=[{id:'p1',name:'Test product',category:'Food',price:1000},{id:'p2',name:'Second',category:'Food',price:2000},{id:'p3',name:'Chitato',category:'Snack',price:3000},{id:'p4',name:'Fourth',category:'Food',price:4000}];render()`);
+  await evaluate(`products=[{id:'p1',name:'Test product',category:'Food',price:1000},{id:'p2',name:'Second',category:'Food',price:2000},{id:'p3',name:'Chitato',category:'Snack',price:3000,node:'9',shelf:'Shelf 2'},{id:'p4',name:'Fourth',category:'Food',price:4000}];render()`);
   for(const [width,height] of [[320,480],[360,800],[480,320],[800,480],[1280,800],[1920,1080]]) {
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
     await evaluate(`document.querySelector('[data-page="home"]').click()`);
@@ -59,17 +59,16 @@ async function main() {
   await evaluate(`document.querySelector('.text-button').click()`);
   assert.equal(await evaluate(`!!document.querySelector('#search')`),true,'back button must return to the product list');
   await evaluate(`document.querySelector('[data-product=\"p3\"]').click()`);
-  assert.equal(await evaluate(`document.querySelector('[data-navigate]')===null`),true,'unavailable navigation must not simulate motion');
-  await evaluate(`document.querySelector('[data-page="map"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('[data-go-product]').disabled`),false,'known shelf must enable Take me there');
+  await evaluate(`document.querySelector('[data-go-product]').click()`);
   assert.equal(await evaluate(`document.querySelectorAll('.store-layout .shelf').length`),3,'store layout must contain the three original shelves');
-  assert.equal(await evaluate(`document.querySelectorAll('.store-layout .layout-dot').length`),12,'store layout must contain the twelve original points');
+  assert.equal(await evaluate(`document.querySelectorAll('.store-layout .layout-dot, .store-layout .layout-destination').length`),12,'store layout must contain twelve points');
+  assert.equal(await evaluate(`document.querySelector('.layout-destination').getAttribute('cx')`),'90','destination should highlight point 9');
+  assert.equal(await evaluate(`document.querySelector('main').textContent.includes('Shelf 2')`),true,'destination shelf should be visible');
+  assert.equal(await evaluate(`document.querySelector('main').textContent.includes('UWB area')`),false,'separate UWB area must not appear');
   assert.equal(await evaluate(`document.querySelector('.store-layout .map-marker')===null`),true,'uncalibrated layout must not show a false trolley position');
-  await evaluate(`state.liveMap={width_m:6,height_m:9,origin_x_m:0,origin_y_m:0};state.liveScene={scene:{obstacles:[{x:2,y:3,sx:1,sy:2,rot:Math.PI/2,label:'<rak>'},{x:1,y:1,sx:-2,sy:1,rot:0}]}};state.position={x:2,y:3,mapWidth:6,mapHeight:9};state.mapMode='live';render()`);
-  assert.equal(await evaluate(`document.querySelector('.live-map').getAttribute('viewBox')`),'0 0 600 900');
-  assert.equal(await evaluate(`document.querySelector('.live-map .map-marker').getAttribute('cy')`),'600');
-  assert.equal(await evaluate(`document.querySelectorAll('.live-obstacle').length`),1,'invalid obstacles must be ignored');
-  assert.equal(await evaluate(`document.querySelector('.live-obstacle').parentElement.getAttribute('transform')`),'translate(200 600) rotate(-90)');
-  assert.equal(await evaluate(`document.querySelector('.live-obstacle').parentElement.querySelector('title').textContent`),'<rak>');
+  await evaluate(`state.position={x:2,y:3,mapWidth:6,mapHeight:9};state.tagOnline=true;state.lastServerResponse=Date.now();render()`);
+  assert.equal(await evaluate(`document.querySelector('.store-layout .map-marker')===null`),true,'live coordinates must not be placed on an uncalibrated layout');
   await evaluate(`state.tagOnline=true;state.lastServerResponse=Date.now()-7000`);
   await new Promise(r=>setTimeout(r,1300));
   assert.equal(await evaluate(`state.position===null`),true,'stale position must disappear');
@@ -83,7 +82,7 @@ async function main() {
   await evaluate(`resetShop()`);
   await evaluate(`document.querySelector('[data-page="settings"]').click()`);
   assert.equal(await evaluate(`document.querySelector('main').textContent.includes('UWB positioning server')`),true);
-  console.log('Browser smoke tests passed: 6 viewport sizes, search, product, UWB map, stale position, cart, settings.');
+  console.log('Browser smoke tests passed: 6 viewport sizes, search, product destination, store map, stale position, cart, settings.');
   ws.close();
 }
 main().catch(e=>{console.error(e);process.exit(1)});
