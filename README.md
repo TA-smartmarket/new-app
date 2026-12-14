@@ -14,6 +14,6 @@ Android menggunakan API server toko untuk login, registrasi, katalog, riwayat pe
 
 Katalog dan daftar troli aktif memakai kolom `is_active`; jalankan migrasi `server-toko/05-active-inventory.sql` setelah mencadangkan database dan memastikan tidak ada sesi troli aktif. Produk dan troli nonaktif tetap disimpan untuk menjaga riwayat. Layar troli hanya menampilkan peta dan posisi yang tersedia dari UWB; rute simulasi tidak digunakan. Checkout sandbox dinonaktifkan melalui pengaturan server sampai pembayaran produksi siap. Kode layar Android lama masih ada di proyek, tetapi bukan activity yang diluncurkan aplikasi pelanggan.
 
-Perubahan server yang menggabungkan penyandingan QR dan penyaringan data aktif dengan fitur RFID/workspace terbaru masih perlu diterapkan saat tidak ada sesi belanja aktif; versi yang sedang berjalan mungkin berbeda. Pastikan membandingkan file server terbaru sebelum deployment, karena server dapat diperbarui anggota tim lain.
+Penyandingan QR dan penyaringan data aktif sudah digabungkan dengan fitur RFID/workspace server. Selalu bandingkan file server terbaru sebelum deployment, karena server dapat diperbarui anggota tim lain.
 
 Konfigurasi lokal, kredensial, database dan hasil build tidak disertakan.
