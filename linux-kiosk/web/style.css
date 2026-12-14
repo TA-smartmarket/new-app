@@ -25,3 +25,6 @@
 @media(max-width:650px){.welcome-intro,.welcome-guide{padding:24px}.welcome-copy{margin:24px 0}.welcome-copy h1{font-size:36px}.welcome-steps-compact{gap:9px;margin-top:20px}.login-panel{padding:24px}.welcome-guide{min-height:auto}.test-qr img{width:150px}}
 @media(max-height:650px) and (min-width:651px){.welcome-intro,.welcome-guide{padding:24px}.login-panel{padding:20px 26px}.test-qr img{width:120px}.test-qr{margin:6px auto}.login-divider{margin:9px 0}.guest-note{margin-top:8px}.welcome-start{min-height:48px}}
 .pair-retry{display:block;margin:8px auto 0;border:0;background:transparent;color:#087f86;font-weight:700;min-height:44px;padding:8px 16px}.pair-retry[hidden],.test-qr img[hidden]{display:none}
+
+/* Pilihan denah dan titik pada peta lama. */
+.map-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.map-caption{margin:14px 0 0}.layout-dot{fill:#568e89;stroke:#fff;stroke-width:2}.layout-node-label{fill:#476564;font-size:19px;font-weight:700}

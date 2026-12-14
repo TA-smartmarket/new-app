@@ -57,6 +57,9 @@ async function main() {
   assert.equal(await evaluate(`document.querySelector('h1').textContent.includes('Chitato')`),true);
   assert.equal(await evaluate(`document.querySelector('[data-navigate]')===null`),true,'unavailable navigation must not simulate motion');
   await evaluate(`document.querySelector('[data-page="map"]').click()`);
+  assert.equal(await evaluate(`document.querySelectorAll('.store-layout .shelf').length`),3,'store layout must contain the three original shelves');
+  assert.equal(await evaluate(`document.querySelectorAll('.store-layout .layout-dot').length`),12,'store layout must contain the twelve original points');
+  assert.equal(await evaluate(`document.querySelector('.store-layout .map-marker')===null`),true,'uncalibrated layout must not show a false trolley position');
   await evaluate(`state.liveMap={width_m:6,height_m:9,origin_x_m:0,origin_y_m:0};state.liveScene={scene:{obstacles:[{x:2,y:3,sx:1,sy:2,rot:Math.PI/2,label:'<rak>'},{x:1,y:1,sx:-2,sy:1,rot:0}]}};state.position={x:2,y:3,mapWidth:6,mapHeight:9};state.mapMode='live';render()`);
   assert.equal(await evaluate(`document.querySelector('.live-map').getAttribute('viewBox')`),'0 0 600 900');
   assert.equal(await evaluate(`document.querySelector('.live-map .map-marker').getAttribute('cy')`),'600');

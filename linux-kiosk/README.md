@@ -18,7 +18,7 @@ Simpan salinan `config.example.env` ke `~/.config/smart-market/kiosk.env`, lalu 
 
 Katalog dan keranjang dibaca dari server toko. Katalog diperiksa ulang setiap 5 detik dan foto produk ditampilkan bila tersedia dari server. Bila server tidak terhubung, aplikasi tidak menggantinya dengan produk contoh. Server saat ini memiliki satu troli aktif; data yang dinonaktifkan tetap disimpan untuk menjaga riwayat transaksi.
 
-Peta memakai area dan objek dari server UWB. Posisi hanya ditampilkan jika tag mengirim data valid dan mutakhir dalam koordinat peta yang sesuai. Jika tag belum tersedia atau koneksi putus, posisi dinyatakan tidak tersedia. Lokasi rak, pengendalian motor dan navigasi otomatis belum terintegrasi; aplikasi tidak menampilkan gerak simulasi sebagai posisi nyata. Peta fisik dan lokasinya masih perlu diverifikasi di lokasi pengujian.
+Peta menampilkan denah tiga rak dan 12 titik dari aplikasi sebelumnya, serta pilihan terpisah untuk area dan objek dari server UWB. Denah lama belum dikalibrasi terhadap area UWB, sehingga posisi tidak ditumpangkan pada denah tersebut. Pada tampilan area UWB, posisi hanya ditampilkan jika tag mengirim data valid dan mutakhir dalam koordinat peta yang sesuai. Jika tag belum tersedia atau koneksi putus, posisi dinyatakan tidak tersedia. Lokasi rak, pengendalian motor dan navigasi otomatis belum terintegrasi; aplikasi tidak menampilkan gerak simulasi sebagai posisi nyata. Peta fisik dan lokasinya masih perlu diverifikasi di lokasi pengujian.
 
 Pembayaran produksi dan diskon belum tersedia. Checkout sandbox telah dinonaktifkan dalam pengaturan server; jangan menganggap keranjang sebagai pembayaran yang telah dilakukan.
 
