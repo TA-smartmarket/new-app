@@ -66,3 +66,6 @@ body{background:var(--sm-canvas)}.topbar{background:#fff;border-bottom-color:var
 .welcome-intro{background:#f3f8f5;color:#14383c}.welcome-brand{color:#14383c}.welcome-copy h1{color:#14383c;letter-spacing:-.045em}.welcome-copy>p:not(.welcome-label){color:#54706b}.welcome-label{color:#087c77}.welcome-steps-compact{gap:0;max-width:390px;border-top:1px solid #d6e7de}.welcome-steps-compact div{padding:11px 0;border-bottom:1px solid #d6e7de}.welcome-steps-compact b{display:grid;place-items:center;background:#e0f1e9;color:#08766e;border-radius:9px;width:32px;height:32px;font-size:11px}.welcome-guide{background:#086b6b}.login-panel{border:1px solid #d8ebe3;border-radius:18px;box-shadow:0 18px 44px #003d3d24}.login-kicker{color:#08776f}.test-label{background:#f4f7ed;color:#536c40}.welcome-start{background:#087c7c;border-radius:12px}.guest-note{color:#617b74}.login-divider:before,.login-divider:after{background:#d9e9df}
 @media(max-width:650px){.welcome-steps-compact{display:none}.login-panel{box-shadow:none}.bottom-nav{box-shadow:none}}
 @media(prefers-reduced-motion:reduce){.page{animation:none}.toast{transition:none}}
+
+/* Pertahankan ukuran kartu setelah petunjuk teks dihilangkan. */
+.catalog-page .product{min-height:288px}
