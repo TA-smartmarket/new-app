@@ -26,6 +26,9 @@ async function main() {
   for (const [width,height] of [[320,480],[360,800],[480,320],[800,480],[1280,800],[1920,1080]]) {
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
     assert.equal(await evaluate(`(() => {const w=document.querySelector('#welcome');return w.scrollWidth <= w.clientWidth})()`),true,`welcome horizontal overflow at ${width}x${height}`);
+    if(width===360&&height===800){
+      assert.equal(await evaluate(`(()=>{document.querySelector('#welcome').scrollTop=0;const r=document.querySelector('#start-shopping').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})()`),true,'guest action visible without scrolling on a narrow screen');
+    }
     for (const selector of ['.test-qr img','#start-shopping']) {
       const bounds=await evaluate(`(() => {const el=document.querySelector('${selector}');el.scrollIntoView({block:'center',inline:'center'});const r=el.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {width:r.width,height:r.height,visible:r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth,hit:hit===el||el.contains(hit)}})()`);
       assert.equal(bounds.visible && bounds.hit,true,`${selector} unreachable at ${width}x${height}: ${JSON.stringify(bounds)}`);
@@ -64,8 +67,10 @@ async function main() {
   await evaluate(`document.querySelector('[data-product="p3"]').click()`);
   assert.equal(await evaluate(`document.querySelector('h1').textContent.includes('Chitato')`),true);
   assert.equal(await evaluate(`document.querySelector('.text-button').textContent.trim()`),'\u2190 Back to products','back button should show an arrow');
+  await evaluate(`state.homeScroll=400`);
   await evaluate(`document.querySelector('.text-button').click()`);
   assert.equal(await evaluate(`!!document.querySelector('#search')`),true,'back button must return to the product list');
+  assert.ok(await evaluate(`Math.abs(window.scrollY-Math.min(400,document.documentElement.scrollHeight-innerHeight))<3`),'back button restores the catalog scroll position');
   await evaluate(`document.querySelector('[data-open-product=\"p3\"]').click()`);
   await evaluate(`document.querySelector('[data-product=\"p3\"]').click()`);
   assert.equal(await evaluate(`document.querySelector('[data-go-product]').disabled`),false,'known shelf must enable Take me there');
