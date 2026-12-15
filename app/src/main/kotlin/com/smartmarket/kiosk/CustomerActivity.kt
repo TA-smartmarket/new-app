@@ -204,7 +204,7 @@ class CustomerActivity : AppCompatActivity() {
     private fun productCard(product: JSONObject, container: LinearLayout) {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(12), dp(14), dp(12)); background = shape(Color.WHITE, 18); elevation = dp(2).toFloat() }
         val photo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; background = shape(pale, 12); contentDescription = "Product image unavailable"; setPadding(dp(16), dp(16), dp(16), dp(16)); setImageResource(android.R.drawable.ic_menu_gallery); imageTintList = ColorStateList.valueOf(muted) }
-        row.addView(photo, LinearLayout.LayoutParams(dp(76), dp(76)))
+        row.addView(photo, LinearLayout.LayoutParams(dp(96), dp(96)))
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
         info.addView(text(product.optString("product_name", "Product"), 16f, true))
         info.addView(text(money(product.optLong("price")), 16f, true).apply { setTextColor(teal); setPadding(0, dp(4), 0, 0) })
@@ -221,7 +221,7 @@ class CustomerActivity : AppCompatActivity() {
                     if (!response.isSuccessful) null else response.body?.byteStream()?.use { BitmapFactory.decodeStream(it) }
                 } } catch (_: Exception) { null }
             }
-            if (bitmap != null) { productImages.put(url, bitmap); if (photo.isAttachedToWindow) { photo.imageTintList = null; photo.setPadding(dp(6),dp(6),dp(6),dp(6)); photo.contentDescription = product.optString("product_name"); photo.setImageBitmap(bitmap) } }
+            if (bitmap != null) { productImages.put(url, bitmap); photo.imageTintList = null; photo.setPadding(dp(6),dp(6),dp(6),dp(6)); photo.contentDescription = product.optString("product_name"); photo.setImageBitmap(bitmap) }
         }
     }
     private fun showProducts() {
