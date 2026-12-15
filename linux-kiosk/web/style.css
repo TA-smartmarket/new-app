@@ -74,3 +74,18 @@ body{background:var(--sm-canvas)}.topbar{background:#fff;border-bottom-color:var
 .destination-photo{position:relative;display:flex;align-items:center;justify-content:center;background:#fff}
 .destination-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .destination-photo img[hidden]{display:none}
+
+/* Shopping-focused visual refinement: compact header, clear controls and quiet surfaces. */
+:root{--sm-canvas:#f5f7f4;--sm-ink:#193c38;--sm-brand:#087b75;--sm-line:#dce6df}
+main{padding-top:24px}.topbar{height:72px}.brand b{font-size:18px}.brand small{font-size:12px}
+.catalog-heading{padding:22px 24px;background:#e5eee7;border:1px solid #d5e4d9;border-radius:18px;margin-bottom:18px;align-items:center}
+.catalog-heading h1{font-size:34px;letter-spacing:-1px;line-height:1.15;margin-bottom:8px}.catalog-heading .eyebrow{font-size:11px;letter-spacing:.15em;color:#376858}.catalog-subtitle{font-size:15px;color:#46675c}
+.catalog-page .search{border-radius:12px;border-color:#cad9cf}.search input{height:52px}.catalog-page .chips{margin-top:14px;gap:8px}.chip{padding:9px 18px;border-radius:10px;font-size:14px}.chip.active{background:#126f62;border-color:#126f62}
+.catalog-page #products{margin-top:20px}.section-heading h2{font-size:23px}.section-heading .muted{font-size:13px}.catalog-page .product{border-radius:14px;border-color:#d7e3da;transition:border-color .15s ease}.catalog-page .product:focus-within{border-color:#13796c}.catalog-page .product-photo{border-radius:9px;background:#fff}.catalog-page .product-info .eyebrow{font-size:10px;letter-spacing:.1em;color:#537268}.catalog-page .price{font-size:17px;font-weight:750;color:#096c5f}.product-actions{border-radius:14px}.product-actions .button{font-size:14px;padding:11px 8px;border-radius:12px}
+.bottom-nav{padding-top:9px;padding-bottom:9px;box-shadow:none}.bottom-nav button{min-width:140px;border-radius:12px;gap:5px}.bottom-nav button.active{color:#086b60;background:#e4f0e7}.bottom-nav button span{font-size:23px}.bottom-nav button svg{width:23px;height:23px}
+.map-frame{border-radius:12px}.status-card{border-top:4px solid #168373}.status-card h2{font-size:25px}.destination-photo{height:150px}.status-card .eyebrow{font-size:11px}.status-card .notice{font-size:13px;line-height:1.6}.map-caption{font-size:12px;margin-top:14px}
+.welcome-copy h1{letter-spacing:-.04em}.login-panel{box-shadow:none;border:1px solid #d4e4dc}.welcome-start{border-radius:12px}.login-description{line-height:1.6}
+@media(max-width:700px){.catalog-heading{padding:18px 16px;gap:12px}.catalog-heading h1{font-size:27px}.catalog-subtitle{font-size:13px}.bottom-nav button{min-width:0;flex:1;padding-left:12px;padding-right:12px}.map-shortcut{font-size:12px;padding:10px}.topbar{height:68px}}
+@media(prefers-reduced-motion:reduce){.catalog-page .product{transition:none}}
+
+@media(min-width:701px){.catalog-heading{padding:14px 20px;margin-bottom:12px}.catalog-heading h1{font-size:29px;margin-bottom:4px}.catalog-heading .eyebrow{margin-bottom:5px}.catalog-page #products{margin-top:12px}.catalog-page .section-heading{margin-bottom:8px}.catalog-page .search input{height:48px}.catalog-page .chips{margin-top:10px}.catalog-page>.notice{padding:10px 14px;margin-bottom:12px}}
