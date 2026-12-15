@@ -69,3 +69,8 @@ body{background:var(--sm-canvas)}.topbar{background:#fff;border-bottom-color:var
 
 /* Pertahankan ukuran kartu setelah petunjuk teks dihilangkan. */
 .catalog-page .product{min-height:288px}
+
+/* Foto tujuan tetap berada di dalam kotak pada WebKit Orange Pi. */
+.destination-photo{position:relative;display:flex;align-items:center;justify-content:center;background:#fff}
+.destination-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.destination-photo img[hidden]{display:none}
