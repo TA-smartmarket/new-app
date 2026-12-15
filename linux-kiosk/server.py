@@ -31,6 +31,44 @@ SHOP_TOKEN = None  # Access tokens live only in memory.
 SHOP_LOCK = threading.Lock()
 PAIR_LOCK = threading.Lock()
 PAIR_CURRENT = None
+PRODUCT_IMAGE_CACHE = Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache')) / 'smart-market' / 'product-images'
+
+
+def product_image(product_id, version):
+    """Cache versioned server images so brief network outages do not hide them."""
+    cache_file = PRODUCT_IMAGE_CACHE / f'{product_id}-{version}.jpg' if version else None
+    if cache_file:
+        try:
+            image = cache_file.read_bytes()
+            if 0 < len(image) <= 2_000_000:
+                return image
+        except OSError:
+            pass
+    base = os.environ.get('SMARTMARKET_SHOP_URL', DEFAULT_SHOP).rstrip('/')
+    parsed = urlsplit(base)
+    if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError('Invalid shop URL')
+    upstream = base + '/api/product-images/' + product_id
+    if version:
+        upstream += '?v=' + version
+    with build_opener(ProxyHandler({}), NoShopRedirects()).open(Request(upstream), timeout=8) as response:
+        if response.headers.get_content_type() != 'image/jpeg':
+            raise ValueError('Invalid image type')
+        image = response.read(2_000_001)
+        if not image or len(image) > 2_000_000:
+            raise ValueError('Invalid image size')
+    if cache_file:
+        try:
+            PRODUCT_IMAGE_CACHE.mkdir(parents=True, exist_ok=True)
+            temp = cache_file.with_name(cache_file.name + '.' + secrets.token_hex(8) + '.tmp')
+            try:
+                temp.write_bytes(image)
+                temp.replace(cache_file)
+            finally:
+                temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return image
 
 
 def pairing_qr(payload):
@@ -261,19 +299,7 @@ class Handler(SimpleHTTPRequestHandler):
         image_match = re.fullmatch(r'/api/shop/product-images/([1-9][0-9]{0,9})(?:\?v=([0-9]{1,24}))?', self.path)
         if image_match:
             try:
-                base = os.environ.get('SMARTMARKET_SHOP_URL', DEFAULT_SHOP).rstrip('/')
-                parsed = urlsplit(base)
-                if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
-                    raise ValueError('Invalid shop URL')
-                upstream = base + '/api/product-images/' + image_match.group(1)
-                if image_match.group(2):
-                    upstream += '?v=' + image_match.group(2)
-                with build_opener(ProxyHandler({}), NoShopRedirects()).open(Request(upstream), timeout=8) as response:
-                    if response.headers.get_content_type() != 'image/jpeg':
-                        raise ValueError('Invalid image type')
-                    image = response.read(2_000_001)
-                    if len(image) > 2_000_000:
-                        raise ValueError('Image too large')
+                image = product_image(image_match.group(1), image_match.group(2))
                 self.send_response(200)
                 self.send_header('Content-Type', 'image/jpeg')
                 self.send_header('Cache-Control', 'public, max-age=3600')

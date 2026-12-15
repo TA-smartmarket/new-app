@@ -172,10 +172,15 @@ class ServerTests(unittest.TestCase):
                 self.url = request.full_url
                 return FakeResponse()
         opener = FakeOpener()
-        with patch.object(kiosk, 'build_opener', return_value=opener):
+        with tempfile.TemporaryDirectory() as cache, patch.object(kiosk, 'PRODUCT_IMAGE_CACHE', Path(cache)), patch.object(kiosk, 'build_opener', return_value=opener):
             with urlopen(self.base + '/api/shop/product-images/4?v=123') as response:
                 self.assertEqual(response.read(), b'jpeg-test')
                 self.assertEqual(response.headers.get_content_type(), 'image/jpeg')
+            with patch.object(kiosk, 'build_opener', side_effect=OSError('offline')):
+                with urlopen(self.base + '/api/shop/product-images/4?v=123') as response:
+                    self.assertEqual(response.read(), b'jpeg-test')
+                with self.assertRaises(HTTPError):
+                    urlopen(self.base + '/api/shop/product-images/4?v=124')
         self.assertTrue(opener.url.endswith('/api/product-images/4?v=123'))
         with self.assertRaises(HTTPError):
             urlopen(self.base + '/api/shop/product-images/4?url=https://other.example')
