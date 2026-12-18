@@ -29,3 +29,7 @@ Server UWB memakai `https://uwb.103-155-224-184.sslip.io`; alamat dapat diubah d
 ## QR akun pelanggan
 
 Layar awal dapat membuat QR penyandingan berumur singkat melalui server toko. Pelanggan masuk di aplikasi Android, membuka Cart, memilih Scan trolley QR, lalu menyetujui permintaan. Kata sandi dan kode khusus perangkat tidak disertakan di QR. Pilihan Continue as guest tetap tersedia. Pada Orange Pi pasang paket `qrencode`; sebagai alternatif Python dapat menggunakan paket `qrcode` dan Pillow. Kedua perangkat harus dapat mengakses server toko. Server harus menjalankan versi `server-toko` yang memiliki endpoint pairing. Jika koneksi terganggu, layar akan mencoba membuat QR kembali secara otomatis, atau pengguna dapat memilih Try again.
+
+## Kalibrasi penanda troli
+
+Penanda biru dan titik terdekat hanya ditampilkan jika `SMARTMARKET_MAP_CALIBRATED=1`, data UWB valid dan baru, frame cocok, dan ukuran peta UWB 9 x 6 meter. Mode ini menganggap origin UWB berada di kiri bawah denah, sumbu X ke kanan dan Y ke atas. Periksa origin, skala, sumbu, orientasi dan lokasi rak secara fisik sebelum mengaktifkannya di kiosk.env, lalu mulai ulang kiosk. Jika belum cocok, biarkan 0 dan lakukan kalibrasi; jangan menampilkan perkiraan sebagai posisi aktual. Titik terdekat adalah pendekatan dari posisi, bukan lokasi yang dibulatkan secara pasti.
