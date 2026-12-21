@@ -139,8 +139,20 @@ body{background:#f4f3ef}.topbar{border-bottom-color:#e2e4dc}.shopping-intro{disp
 /* Category filters sit directly beneath promotions. */
 .catalog-page>.chips{margin:0 0 18px;padding:0 0 2px}#promo-region:not(:empty){margin-bottom:14px}.keyboard-open .catalog-page>.chips{margin-bottom:8px}
 
-/* Keep carousel controls clear of the text printed along the artwork edges. */
-.promo-carousel .promo-arrow{top:auto;bottom:5px;transform:none;width:36px;height:36px;font-size:25px}.promo-carousel .promo-prev{left:calc(50% - 90px);right:auto}.promo-carousel .promo-next{right:calc(50% - 90px);left:auto}.promo-carousel .promo-dots{bottom:9px}
+/* Carousel controls: equal touch targets and centered chevrons. */
+.promo-carousel .promo-arrow{
+  position:absolute;top:50%;bottom:auto;transform:translateY(-50%);
+  display:flex;align-items:center;justify-content:center;
+  width:44px;height:44px;padding:0;margin:0;line-height:1;
+  border-radius:50%;background:#fff;color:#174f47;
+}
+.promo-carousel .promo-arrow svg{display:block;width:24px;height:24px;flex:none;margin:0;padding:0}
+.promo-carousel .promo-prev{left:20px;right:auto}
+.promo-carousel .promo-next{right:20px;left:auto}
+.promo-carousel .promo-dots{bottom:9px}
+.promo-track{transition:transform 600ms cubic-bezier(.4,0,.2,1);will-change:transform}
+@media(max-width:700px){.promo-carousel .promo-prev{left:16px}.promo-carousel .promo-next{right:16px}}
+@media(prefers-reduced-motion:reduce){.promo-track{transition:none}}
 
 /* Full-bleed promotional artwork within the shopping area, beside the sidebar. */
 @media(min-width:701px){

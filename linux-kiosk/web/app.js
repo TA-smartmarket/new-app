@@ -94,13 +94,12 @@ function promoMarkup(){
   const slide=(b,i,clone=false)=>`<article class="promo-slide promo-${esc(b.id)}${clone?' promo-clone':''}" aria-hidden="${clone||i!==promoIndex}"><button class="promo-artwork" data-promo-link="${esc(b.id)}" aria-label="${esc(b.action)}" tabindex="${!clone&&i===promoIndex?0:-1}"><img src="${esc(b.image)}?v=20261222b" alt="${esc(b.title)}" draggable="false"></button></article>`;
   const looping=banners.length>1;
   const slides=(looping?slide(banners[banners.length-1],-1,true):'')+banners.map((b,i)=>slide(b,i)).join('')+(looping?slide(banners[0],-1,true):'');
-  return `<section class="promo-carousel" aria-label="Store promotions"><div class="promo-viewport"><div class="promo-track" style="transform:translateX(-${(promoIndex+(looping?1:0))*100}%)">${slides}</div></div>${looping?`<button class="promo-arrow promo-prev" data-promo-step="-1" aria-label="Previous promotion">&#8249;</button><button class="promo-arrow promo-next" data-promo-step="1" aria-label="Next promotion">&#8250;</button><div class="promo-dots">${banners.map((b,i)=>`<button data-promo-index="${i}" aria-label="Promotion ${i+1}" aria-current="${i===promoIndex}" class="${i===promoIndex?'active':''}"></button>`).join('')}</div>`:''}</section>`;
+  return `<section class="promo-carousel" aria-label="Store promotions"><div class="promo-viewport"><div class="promo-track" style="transform:translate3d(-${(promoIndex+(looping?1:0))*100}%,0,0)">${slides}</div></div>${looping?`<button class="promo-arrow promo-prev" data-promo-step="-1" aria-label="Previous promotion"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><button class="promo-arrow promo-next" data-promo-step="1" aria-label="Next promotion"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button><div class="promo-dots">${banners.map((b,i)=>`<button data-promo-index="${i}" aria-label="Promotion ${i+1}" aria-current="${i===promoIndex}" class="${i===promoIndex?'active':''}"></button>`).join('')}</div>`:''}</section>`;
 }
 function settlePromo(track){
   if(!track.promoSnap)return;
-  clearTimeout(track.promoSnapTimer);
   track.classList.add('promo-snap');
-  track.style.transform=`translateX(-${track.promoSnap*100}%)`;
+  track.style.transform=`translate3d(-${track.promoSnap*100}%,0,0)`;
   track.promoSnap=0;
   void track.offsetWidth;
   track.classList.remove('promo-snap');
@@ -110,21 +109,39 @@ function selectPromo(index,manual=false){
   if(!carousel||banners.length<2)return;
   if(manual){promoPausedUntil=Date.now()+5000;startPromoTimer();}
   const track=carousel.querySelector('.promo-track');
-  settlePromo(track);
-  const count=banners.length;
-  const previous=promoIndex;
-  promoIndex=(index+count)%count;
-  // The duplicate end slides let the next/previous motion continue in one direction.
+  if(track.promoMoving){
+    // Finish the current motion before acting on the latest request.
+    if(manual)track.promoPending=index;
+    return;
+  }
+  const count=banners.length, previous=promoIndex;
+  const next=(index+count)%count;
+  if(next===previous)return;
+  promoIndex=next;
+  // Duplicate edge slides preserve the direction when cycling through the ends.
   const crossingForward=previous===count-1&&index===count;
   const crossingBackward=previous===0&&index===-1;
   const slideIndex=crossingForward?count+1:crossingBackward?0:promoIndex+1;
-  track.style.transform=`translateX(-${slideIndex*100}%)`;
-  if(crossingForward||crossingBackward){
-    track.promoSnap=promoIndex+1;
-    track.promoSnapTimer=setTimeout(()=>settlePromo(track),650);
-  }
+  track.promoSnap=crossingForward||crossingBackward?promoIndex+1:0;
+  track.promoMoving=true;
   carousel.querySelectorAll('.promo-slide:not(.promo-clone)').forEach((slide,i)=>{slide.setAttribute('aria-hidden',String(i!==promoIndex));slide.querySelector('button').tabIndex=i===promoIndex?0:-1;});
   carousel.querySelectorAll('[data-promo-index]').forEach((dot,i)=>{dot.classList.toggle('active',i===promoIndex);dot.setAttribute('aria-current',String(i===promoIndex));});
+  let fallback;
+  const finish=event=>{
+    if(event&&(event.target!==track||event.propertyName!=='transform'))return;
+    clearTimeout(fallback);
+    track.removeEventListener('transitionend',finish);
+    if(!track.isConnected)return;
+    settlePromo(track);
+    track.promoMoving=false;
+    const pending=track.promoPending;
+    delete track.promoPending;
+    if(pending!==undefined)selectPromo(pending,true);
+  };
+  track.addEventListener('transitionend',finish);
+  track.style.transform=`translate3d(-${slideIndex*100}%,0,0)`;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
+  fallback=setTimeout(finish,750);
 }
 function startPromoTimer(){
   clearInterval(promoTimer);
@@ -151,6 +168,7 @@ document.addEventListener('click',event=>{
   if(event.detail>0)button.blur();
   if(button.dataset.promoStep){selectPromo(promoIndex+Number(button.dataset.promoStep),true);return;}
   if(button.dataset.promoIndex!==undefined){selectPromo(Number(button.dataset.promoIndex),true);return;}
+  if(document.querySelector('.promo-track')?.promoMoving)return;
   const campaign=availableBanners().find(b=>b.id===button.dataset.promoLink);
   if(!campaign)return;
   if(campaign.target.type==='page'){goto(campaign.target.value);return;}
