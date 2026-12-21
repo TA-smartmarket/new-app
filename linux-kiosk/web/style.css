@@ -131,3 +131,13 @@ body{background:#f4f3ef}.topbar{border-bottom-color:#e2e4dc}.shopping-intro{disp
 .catalog-header{margin-top:0;margin-bottom:12px}.catalog-header .search{margin:0}.catalog-header .chips{margin-top:10px}#promo-region:not(:empty){margin-bottom:20px}.promo-carousel{background:#eef2ea;border-radius:14px}.promo-track{transition:transform .55s cubic-bezier(.22,.61,.36,1)}.promo-slide{display:block;padding:0;position:relative;min-width:0;overflow:hidden}.promo-pantry{background:linear-gradient(90deg,#fbd65b 0 50%,#193767 50% 100%)}.promo-smart-trolley{background:linear-gradient(90deg,#0999c3 0 50%,#dfe1d9 50% 100%)}.promo-fresh-produce{background:linear-gradient(90deg,#e6efde 0 50%,#e8dfc6 50% 100%)}.promo-artwork{display:block;width:100%;height:100%;padding:0;border:0;background:transparent}.promo-slide .promo-artwork img{display:block;width:100%;height:100%;max-width:none;object-fit:contain;mix-blend-mode:normal;pointer-events:none}.promo-arrow{background:#fff;border-color:#d4ddd3;box-shadow:0 2px 6px #17382b22;z-index:2}.promo-dots{bottom:5px;padding:0 5px;background:#fff;border-radius:20px;z-index:2}.promo-artwork:focus-visible{outline:3px solid #087f86;outline-offset:-3px}
 @media(max-width:700px){.sidebar-brand img{width:40px;height:40px;object-fit:contain}.bottom-nav .sidebar-brand{min-width:48px;flex:0 0 56px;padding:4px}.promo-slide{height:auto;aspect-ratio:16/9}.promo-slide .promo-artwork{height:100%;position:absolute;inset:0}.promo-dots{bottom:2px}.promo-arrow{width:32px;height:32px}}
 @media(prefers-reduced-motion:reduce){.promo-track{transition:none}}
+
+/* Artwork is 3.5:1, matching the landscape banner area. */
+.promo-slide{height:auto;aspect-ratio:3.5 / 1;max-height:40vh}.promo-slide .promo-artwork{position:absolute;inset:0}.promo-track{transition:transform .55s cubic-bezier(.22,.61,.36,1)}.promo-track.promo-snap{transition:none!important}.promo-clone{pointer-events:none}
+@media(prefers-reduced-motion:reduce){.promo-track{transition:none}}
+
+/* Category filters sit directly beneath promotions. */
+.catalog-page>.chips{margin:0 0 18px;padding:0 0 2px}#promo-region:not(:empty){margin-bottom:14px}.keyboard-open .catalog-page>.chips{margin-bottom:8px}
+
+/* Keep carousel controls clear of the text printed along the artwork edges. */
+.promo-carousel .promo-arrow{top:auto;bottom:5px;transform:none;width:36px;height:36px;font-size:25px}.promo-carousel .promo-prev{left:calc(50% - 90px);right:auto}.promo-carousel .promo-next{right:calc(50% - 90px);left:auto}.promo-carousel .promo-dots{bottom:9px}

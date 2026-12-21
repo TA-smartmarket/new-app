@@ -69,7 +69,13 @@ function productCard(p) {
 }
 function updateProductCards(){const section=document.querySelector('#products');if(section)section.innerHTML=listSection();}
 function filteredProducts() { const q=state.query.trim().toLocaleLowerCase('id'); return products.filter(p => (state.category==='All'||p.category===state.category) && (!q||p.name.toLocaleLowerCase('id').includes(q))); }
-function searchArea() { const categories=['All',...new Set(products.map(p=>p.category))];return `<label class="search"><span aria-hidden="true">⌕</span><input id="search" type="text" inputmode="none" value="${esc(state.query)}" placeholder="Search products..." aria-label="Search products"></label><div class="chips section" aria-label="Product categories">${categories.map(c=>`<button class="chip ${state.category===c?'active':''}" data-category="${esc(c)}">${esc(c)}</button>`).join('')}</div>`; }
+function searchArea(){
+  return `<label class="search"><span aria-hidden="true">&#8981;</span><input id="search" type="text" inputmode="none" value="${esc(state.query)}" placeholder="Search products..." aria-label="Search products"></label>`;
+}
+function categoryArea(){
+  const categories=['All',...new Set(products.map(p=>p.category))];
+  return `<div class="chips section" aria-label="Product categories">${categories.map(c=>`<button class="chip ${state.category===c?'active':''}" data-category="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+}
 function listSection() { const list=filteredProducts(); return `<div class="section-heading"><div><h2>${state.category==='All'?'All products':esc(state.category)}</h2><p class="muted">Choose a product to see details or find its shelf.</p></div><span class="muted">${list.length} products</span></div>${list.length?`<div class="grid">${list.map(productCard).join('')}</div>`:'<div class="surface empty"><h3>No products found</h3><p class="muted">Try another search or category.</p><button class="button outline" data-category="All">Browse all products</button></div>'}`; }
 // Campaign records can later be supplied by the shop API or admin dashboard.
 const promotionalBanners = [
@@ -85,15 +91,39 @@ function promoMarkup(){
   const banners=availableBanners();
   if(!banners.length)return '';
   promoIndex%=banners.length;
-  return `<section class="promo-carousel" aria-label="Store promotions"><div class="promo-viewport"><div class="promo-track" style="transform:translateX(-${promoIndex*100}%)">${banners.map((b,i)=>`<article class="promo-slide promo-${esc(b.id)}" aria-hidden="${i!==promoIndex}"><button class="promo-artwork" data-promo-link="${esc(b.id)}" aria-label="${esc(b.action)}" tabindex="${i===promoIndex?0:-1}"><img src="${esc(b.image)}" alt="${esc(b.title)}" draggable="false"></button></article>`).join('')}</div></div>${banners.length>1?`<button class="promo-arrow promo-prev" data-promo-step="-1" aria-label="Previous promotion">&#8249;</button><button class="promo-arrow promo-next" data-promo-step="1" aria-label="Next promotion">&#8250;</button><div class="promo-dots">${banners.map((b,i)=>`<button data-promo-index="${i}" aria-label="Promotion ${i+1}" aria-current="${i===promoIndex}" class="${i===promoIndex?'active':''}"></button>`).join('')}</div>`:''}</section>`;
+  const slide=(b,i,clone=false)=>`<article class="promo-slide promo-${esc(b.id)}${clone?' promo-clone':''}" aria-hidden="${clone||i!==promoIndex}"><button class="promo-artwork" data-promo-link="${esc(b.id)}" aria-label="${esc(b.action)}" tabindex="${!clone&&i===promoIndex?0:-1}"><img src="${esc(b.image)}?v=20261222b" alt="${esc(b.title)}" draggable="false"></button></article>`;
+  const looping=banners.length>1;
+  const slides=(looping?slide(banners[banners.length-1],-1,true):'')+banners.map((b,i)=>slide(b,i)).join('')+(looping?slide(banners[0],-1,true):'');
+  return `<section class="promo-carousel" aria-label="Store promotions"><div class="promo-viewport"><div class="promo-track" style="transform:translateX(-${(promoIndex+(looping?1:0))*100}%)">${slides}</div></div>${looping?`<button class="promo-arrow promo-prev" data-promo-step="-1" aria-label="Previous promotion">&#8249;</button><button class="promo-arrow promo-next" data-promo-step="1" aria-label="Next promotion">&#8250;</button><div class="promo-dots">${banners.map((b,i)=>`<button data-promo-index="${i}" aria-label="Promotion ${i+1}" aria-current="${i===promoIndex}" class="${i===promoIndex?'active':''}"></button>`).join('')}</div>`:''}</section>`;
+}
+function settlePromo(track){
+  if(!track.promoSnap)return;
+  clearTimeout(track.promoSnapTimer);
+  track.classList.add('promo-snap');
+  track.style.transform=`translateX(-${track.promoSnap*100}%)`;
+  track.promoSnap=0;
+  void track.offsetWidth;
+  track.classList.remove('promo-snap');
 }
 function selectPromo(index,manual=false){
   const banners=availableBanners(), carousel=document.querySelector('.promo-carousel');
-  if(!carousel||!banners.length)return;
+  if(!carousel||banners.length<2)return;
   if(manual){promoPausedUntil=Date.now()+5000;startPromoTimer();}
-  promoIndex=(index+banners.length)%banners.length;
-  carousel.querySelector('.promo-track').style.transform=`translateX(-${promoIndex*100}%)`;
-  carousel.querySelectorAll('.promo-slide').forEach((slide,i)=>{slide.setAttribute('aria-hidden',String(i!==promoIndex));slide.querySelector('button').tabIndex=i===promoIndex?0:-1;});
+  const track=carousel.querySelector('.promo-track');
+  settlePromo(track);
+  const count=banners.length;
+  const previous=promoIndex;
+  promoIndex=(index+count)%count;
+  // The duplicate end slides let the next/previous motion continue in one direction.
+  const crossingForward=previous===count-1&&index===count;
+  const crossingBackward=previous===0&&index===-1;
+  const slideIndex=crossingForward?count+1:crossingBackward?0:promoIndex+1;
+  track.style.transform=`translateX(-${slideIndex*100}%)`;
+  if(crossingForward||crossingBackward){
+    track.promoSnap=promoIndex+1;
+    track.promoSnapTimer=setTimeout(()=>settlePromo(track),650);
+  }
+  carousel.querySelectorAll('.promo-slide:not(.promo-clone)').forEach((slide,i)=>{slide.setAttribute('aria-hidden',String(i!==promoIndex));slide.querySelector('button').tabIndex=i===promoIndex?0:-1;});
   carousel.querySelectorAll('[data-promo-index]').forEach((dot,i)=>{dot.classList.toggle('active',i===promoIndex);dot.setAttribute('aria-current',String(i===promoIndex));});
 }
 function startPromoTimer(){
@@ -128,7 +158,7 @@ document.addEventListener('click',event=>{
   state.query='';state.category=campaign.target.type==='category'?campaign.target.value:campaign.category;render();document.querySelector('#products')?.scrollIntoView({block:'nearest'});
 });
 function home() {
-  return `<section class="page catalog-page"><div class="catalog-header">${searchArea()}</div>${!state.shopConnected?'<p class="notice">Shopping service is temporarily unavailable.</p>':''}<div id="promo-region">${promoMarkup()}</div><section id="products">${listSection()}</section></section>`;
+  return `<section class="page catalog-page"><div class="catalog-header">${searchArea()}</div>${!state.shopConnected?'<p class="notice">Shopping service is temporarily unavailable.</p>':''}<div id="promo-region">${promoMarkup()}</div>${categoryArea()}<section id="products">${listSection()}</section></section>`;
 }
 startPromoTimer();
 function detail() {
