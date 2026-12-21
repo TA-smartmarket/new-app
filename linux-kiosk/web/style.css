@@ -141,3 +141,10 @@ body{background:#f4f3ef}.topbar{border-bottom-color:#e2e4dc}.shopping-intro{disp
 
 /* Keep carousel controls clear of the text printed along the artwork edges. */
 .promo-carousel .promo-arrow{top:auto;bottom:5px;transform:none;width:36px;height:36px;font-size:25px}.promo-carousel .promo-prev{left:calc(50% - 90px);right:auto}.promo-carousel .promo-next{right:calc(50% - 90px);left:auto}.promo-carousel .promo-dots{bottom:9px}
+
+/* Full-bleed promotional artwork within the shopping area, beside the sidebar. */
+@media(min-width:701px){
+  #promo-region{margin-left:-28px;margin-right:-28px}
+  .promo-carousel{border-radius:0}
+  .promo-slide{height:auto;aspect-ratio:3776 / 1078;max-height:none}
+}
