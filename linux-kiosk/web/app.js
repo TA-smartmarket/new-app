@@ -70,27 +70,22 @@ function productCard(p) {
 function updateProductCards(){const section=document.querySelector('#products');if(section)section.innerHTML=listSection();}
 function filteredProducts() { const q=state.query.trim().toLocaleLowerCase('id'); return products.filter(p => (state.category==='All'||p.category===state.category) && (!q||p.name.toLocaleLowerCase('id').includes(q))); }
 function searchArea() { const categories=['All',...new Set(products.map(p=>p.category))];return `<label class="search"><span aria-hidden="true">⌕</span><input id="search" type="text" inputmode="none" value="${esc(state.query)}" placeholder="Search products..." aria-label="Search products"></label><div class="chips section" aria-label="Product categories">${categories.map(c=>`<button class="chip ${state.category===c?'active':''}" data-category="${esc(c)}">${esc(c)}</button>`).join('')}</div>`; }
-function listSection() { const list=filteredProducts(); return `<div class="section-heading"><div><h2>All products</h2><p class="muted">Choose a product to see details or find its shelf.</p></div><span class="muted">${list.length} products</span></div>${list.length?`<div class="grid">${list.map(productCard).join('')}</div>`:'<div class="surface empty"><h3>No products found</h3><p class="muted">Try another search or category.</p></div>'}`; }
+function listSection() { const list=filteredProducts(); return `<div class="section-heading"><div><h2>${state.category==='All'?'All products':esc(state.category)}</h2><p class="muted">Choose a product to see details or find its shelf.</p></div><span class="muted">${list.length} products</span></div>${list.length?`<div class="grid">${list.map(productCard).join('')}</div>`:'<div class="surface empty"><h3>No products found</h3><p class="muted">Try another search or category.</p><button class="button outline" data-category="All">Browse all products</button></div>'}`; }
 // Campaign records can later be supplied by the shop API or admin dashboard.
-// Local campaigns advertise categories, using actual images from the current catalog.
 const promotionalBanners = [
-  {id:'instant-food', title:'Kitchen favourites', caption:'Find everyday pantry essentials.', category:'Instant food', target:{type:'category',value:'Instant food'}, image:null, action:'Browse products'},
-  {id:'bakery', title:'A fresh start', caption:'Explore bread and bakery favourites.', category:'Bakery', target:{type:'category',value:'Bakery'}, image:null, action:'Shop bakery'},
-  {id:'all-products', title:'Your everyday shop', caption:'Discover what is available in store today.', category:'All', target:{type:'category',value:'All'}, image:null, action:'Explore catalog'}
+  {id:'pantry', title:'Everyday pantry essentials', action:'Browse Staples', category:'Instant food', target:{type:'category',value:'Instant food'}, image:'images/promotions/pantry.jpeg'},
+  {id:'smart-trolley', title:'Easy shopping with Smart Trolley', action:'Explore Smart Trolley', category:'All', target:{type:'page',value:'map'}, image:'images/promotions/smart-trolley.jpeg'},
+  {id:'fresh-produce', title:'Fresh every day ? fruits and vegetables', action:'Explore Fresh Produce', category:'Fresh produce', target:{type:'category',value:'Fresh produce'}, image:'images/promotions/fresh-produce.jpeg'}
 ];
 let promoIndex=0, promoTimer=null, promoTouch=null, promoPausedUntil=0, promoSuppressClickUntil=0;
 function availableBanners(){
-  return promotionalBanners.map(campaign=>{
-    const matches=products.filter(p=>(campaign.category==='All'||p.category===campaign.category)&&imageSource(p));
-    const images=campaign.image?[campaign.image]:matches.slice(0,3).map(imageSource);
-    return {...campaign, image:images[0], images};
-  }).filter(c=>c.image);
+  return promotionalBanners.filter(campaign=>campaign.image);
 }
 function promoMarkup(){
   const banners=availableBanners();
   if(!banners.length)return '';
   promoIndex%=banners.length;
-  return `<section class="promo-carousel" aria-label="Store promotions"><div class="promo-viewport"><div class="promo-track" style="transform:translateX(-${promoIndex*100}%)">${banners.map((b,i)=>`<article class="promo-slide promo-${esc(b.id)}" aria-hidden="${i!==promoIndex}"><div class="promo-copy"><h2>${esc(b.title)}</h2><p>${esc(b.caption)}</p><button class="promo-link" data-promo-link="${esc(b.id)}" tabindex="${i===promoIndex?0:-1}">${esc(b.action)} &rarr;</button></div><div class="promo-photos promo-photos-${b.images.length}">${b.images.map(src=>`<img src="${esc(src)}" alt="" draggable="false">`).join('')}</div></article>`).join('')}</div></div>${banners.length>1?`<button class="promo-arrow promo-prev" data-promo-step="-1" aria-label="Previous promotion">&#8249;</button><button class="promo-arrow promo-next" data-promo-step="1" aria-label="Next promotion">&#8250;</button><div class="promo-dots">${banners.map((b,i)=>`<button data-promo-index="${i}" aria-label="Promotion ${i+1}" aria-current="${i===promoIndex}" class="${i===promoIndex?'active':''}"></button>`).join('')}</div>`:''}</section>`;
+  return `<section class="promo-carousel" aria-label="Store promotions"><div class="promo-viewport"><div class="promo-track" style="transform:translateX(-${promoIndex*100}%)">${banners.map((b,i)=>`<article class="promo-slide promo-${esc(b.id)}" aria-hidden="${i!==promoIndex}"><button class="promo-artwork" data-promo-link="${esc(b.id)}" aria-label="${esc(b.action)}" tabindex="${i===promoIndex?0:-1}"><img src="${esc(b.image)}" alt="${esc(b.title)}" draggable="false"></button></article>`).join('')}</div></div>${banners.length>1?`<button class="promo-arrow promo-prev" data-promo-step="-1" aria-label="Previous promotion">&#8249;</button><button class="promo-arrow promo-next" data-promo-step="1" aria-label="Next promotion">&#8250;</button><div class="promo-dots">${banners.map((b,i)=>`<button data-promo-index="${i}" aria-label="Promotion ${i+1}" aria-current="${i===promoIndex}" class="${i===promoIndex?'active':''}"></button>`).join('')}</div>`:''}</section>`;
 }
 function selectPromo(index,manual=false){
   const banners=availableBanners(), carousel=document.querySelector('.promo-carousel');
@@ -128,11 +123,12 @@ document.addEventListener('click',event=>{
   if(button.dataset.promoIndex!==undefined){selectPromo(Number(button.dataset.promoIndex),true);return;}
   const campaign=availableBanners().find(b=>b.id===button.dataset.promoLink);
   if(!campaign)return;
+  if(campaign.target.type==='page'){goto(campaign.target.value);return;}
   if(campaign.target.type==='product'&&products.some(p=>p.id===String(campaign.target.value))){state.selected=String(campaign.target.value);goto('detail');return;}
   state.query='';state.category=campaign.target.type==='category'?campaign.target.value:campaign.category;render();document.querySelector('#products')?.scrollIntoView({block:'nearest'});
 });
 function home() {
-  return `<section class="page catalog-page">${!state.shopConnected?'<p class="notice">Shopping service is temporarily unavailable.</p>':''}<div class="catalog-header">${searchArea()}</div><div id="promo-region">${promoMarkup()}</div><section id="products">${listSection()}</section></section>`;
+  return `<section class="page catalog-page"><div class="catalog-header">${searchArea()}</div>${!state.shopConnected?'<p class="notice">Shopping service is temporarily unavailable.</p>':''}<div id="promo-region">${promoMarkup()}</div><section id="products">${listSection()}</section></section>`;
 }
 startPromoTimer();
 function detail() {
@@ -172,7 +168,7 @@ function cartPage(){
   const empty=state.session?(state.cart?'Scan an item to add it to your basket.':'Loading your basket...'):'Start shopping to use your basket.';
   return `<section class="page cart-page"><div class="cart-heading"><h1>Shopping basket</h1><span>${items.length} items</span></div><div class="surface basket-list">${!state.shopConnected?'<p class="notice">Shopping service is temporarily unavailable. Please ask for assistance.</p>':''}${rows||`<div class="empty"><h2>${state.session&&state.cart?'Your basket is empty':'Your basket'}</h2><p class="muted">${empty}</p>${start?`<button class="button" data-start-trolley="${esc(start.id)}">Start shopping</button>`:state.shopConnected&&!state.session?'<button class="button outline" data-action="refresh-trolleys">Try again</button>':''}</div>`}</div><div class="basket-summary"><div><span class="muted">Total price</span><strong>${state.cart?rupiah(state.cart.total_idr||0):state.session?'?':rupiah(0)}</strong></div><div class="basket-actions"><button class="button checkout-button" disabled>Checkout</button><small>Checkout is currently unavailable.</small></div>${state.session?'<button class="text-button" data-action="refresh-cart">Refresh basket</button><button class="text-button" data-action="end-session">Return trolley</button>':''}${state.session&&!fresh?'<p class="notice">Waiting for current basket data.</p>':''}</div></section>`;
 }
-function updateConnection(){const badge=document.querySelector('#connection');badge.classList.toggle('online',state.uwbConnected&&state.tagOnline);badge.innerHTML=`<i></i> ${state.tagOnline?'UWB connected':state.uwbConnected?'Tag offline':'UWB offline'}`;}
+function updateConnection(){const badge=document.querySelector('#connection');if(!badge)return;badge.classList.toggle('online',state.uwbConnected&&state.tagOnline);badge.innerHTML=`<i></i> ${state.tagOnline?'UWB connected':state.uwbConnected?'Tag offline':'UWB offline'}`;}
 function render(){if(keyboardTarget){dismissKeyboard();}main.innerHTML=state.page==='home'?home():state.page==='detail'?detail():state.page==='map'?mapPage():state.page==='cart'?cartPage():home();document.querySelectorAll('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===(state.page==='detail'?'home':state.page)));updateConnection();}
 function goto(page){const previous=state.page;if(previous==='home'&&page==='detail')state.homeScroll=window.scrollY;hideKeyboard();keyboardTarget=null;state.openProduct=null;state.page=page;render();main.focus({preventScroll:true});window.scrollTo({top:page==='home'&&previous==='detail'?state.homeScroll:0,behavior:'auto'});}
 function toast(message){const el=document.querySelector('#toast');el.textContent=message;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2800);}
@@ -240,7 +236,6 @@ async function loadCatalog(){
     if(state.category!=='All'&&!products.some(p=>p.category===state.category))state.category='All';
     if(state.page==='home'){
       const section=document.querySelector('#products');if(section)section.innerHTML=listSection();
-      const promo=document.querySelector('#promo-region');if(promo)promo.innerHTML=promoMarkup();
       const chips=document.querySelector('.chips');if(chips){const categories=['All',...new Set(products.map(p=>p.category))];chips.innerHTML=categories.map(c=>`<button class="chip ${state.category===c?'active':''}" data-category="${esc(c)}">${esc(c)}</button>`).join('');}
     }else if(state.page==='detail'&&document.activeElement?.tagName!=='INPUT')render();
   } finally {catalogInFlight=false;}
