@@ -71,9 +71,70 @@ function updateProductCards(){const section=document.querySelector('#products');
 function filteredProducts() { const q=state.query.trim().toLocaleLowerCase('id'); return products.filter(p => (state.category==='All'||p.category===state.category) && (!q||p.name.toLocaleLowerCase('id').includes(q))); }
 function searchArea() { const categories=['All',...new Set(products.map(p=>p.category))];return `<label class="search"><span aria-hidden="true">⌕</span><input id="search" type="text" inputmode="none" value="${esc(state.query)}" placeholder="Search products..." aria-label="Search products"></label><div class="chips section" aria-label="Product categories">${categories.map(c=>`<button class="chip ${state.category===c?'active':''}" data-category="${esc(c)}">${esc(c)}</button>`).join('')}</div>`; }
 function listSection() { const list=filteredProducts(); return `<div class="section-heading"><div><h2>All products</h2><p class="muted">Choose a product to see details or find its shelf.</p></div><span class="muted">${list.length} products</span></div>${list.length?`<div class="grid">${list.map(productCard).join('')}</div>`:'<div class="surface empty"><h3>No products found</h3><p class="muted">Try another search or category.</p></div>'}`; }
-function home() {
-  return `<section class="page catalog-page">${!state.shopConnected?'<p class="notice">Shopping service is temporarily unavailable.</p>':''}<div class="catalog-header"><h1>Find your products</h1>${searchArea()}</div><section id="products">${listSection()}</section></section>`;
+// Campaign records can later be supplied by the shop API or admin dashboard.
+// Local campaigns advertise categories, using actual images from the current catalog.
+const promotionalBanners = [
+  {id:'instant-food', title:'Kitchen favourites', caption:'Find everyday pantry essentials.', category:'Instant food', target:{type:'category',value:'Instant food'}, image:null, action:'Browse products'},
+  {id:'bakery', title:'A fresh start', caption:'Explore bread and bakery favourites.', category:'Bakery', target:{type:'category',value:'Bakery'}, image:null, action:'Shop bakery'},
+  {id:'all-products', title:'Your everyday shop', caption:'Discover what is available in store today.', category:'All', target:{type:'category',value:'All'}, image:null, action:'Explore catalog'}
+];
+let promoIndex=0, promoTimer=null, promoTouch=null, promoPausedUntil=0, promoSuppressClickUntil=0;
+function availableBanners(){
+  return promotionalBanners.map(campaign=>{
+    const matches=products.filter(p=>(campaign.category==='All'||p.category===campaign.category)&&imageSource(p));
+    const images=campaign.image?[campaign.image]:matches.slice(0,3).map(imageSource);
+    return {...campaign, image:images[0], images};
+  }).filter(c=>c.image);
 }
+function promoMarkup(){
+  const banners=availableBanners();
+  if(!banners.length)return '';
+  promoIndex%=banners.length;
+  return `<section class="promo-carousel" aria-label="Store promotions"><div class="promo-viewport"><div class="promo-track" style="transform:translateX(-${promoIndex*100}%)">${banners.map((b,i)=>`<article class="promo-slide promo-${esc(b.id)}" aria-hidden="${i!==promoIndex}"><div class="promo-copy"><h2>${esc(b.title)}</h2><p>${esc(b.caption)}</p><button class="promo-link" data-promo-link="${esc(b.id)}" tabindex="${i===promoIndex?0:-1}">${esc(b.action)} &rarr;</button></div><div class="promo-photos promo-photos-${b.images.length}">${b.images.map(src=>`<img src="${esc(src)}" alt="" draggable="false">`).join('')}</div></article>`).join('')}</div></div>${banners.length>1?`<button class="promo-arrow promo-prev" data-promo-step="-1" aria-label="Previous promotion">&#8249;</button><button class="promo-arrow promo-next" data-promo-step="1" aria-label="Next promotion">&#8250;</button><div class="promo-dots">${banners.map((b,i)=>`<button data-promo-index="${i}" aria-label="Promotion ${i+1}" aria-current="${i===promoIndex}" class="${i===promoIndex?'active':''}"></button>`).join('')}</div>`:''}</section>`;
+}
+function selectPromo(index,manual=false){
+  const banners=availableBanners(), carousel=document.querySelector('.promo-carousel');
+  if(!carousel||!banners.length)return;
+  if(manual){promoPausedUntil=Date.now()+5000;startPromoTimer();}
+  promoIndex=(index+banners.length)%banners.length;
+  carousel.querySelector('.promo-track').style.transform=`translateX(-${promoIndex*100}%)`;
+  carousel.querySelectorAll('.promo-slide').forEach((slide,i)=>{slide.setAttribute('aria-hidden',String(i!==promoIndex));slide.querySelector('button').tabIndex=i===promoIndex?0:-1;});
+  carousel.querySelectorAll('[data-promo-index]').forEach((dot,i)=>{dot.classList.toggle('active',i===promoIndex);dot.setAttribute('aria-current',String(i===promoIndex));});
+}
+function startPromoTimer(){
+  clearInterval(promoTimer);
+  promoTimer=setInterval(()=>{
+    const carousel=document.querySelector('.promo-carousel');
+    if(state.page!=='home'||document.hidden||document.querySelector('#welcome')||!carousel||promoTouch||carousel.contains(document.activeElement)||(matchMedia('(hover: hover) and (pointer: fine)').matches&&carousel.matches(':hover'))||Date.now()<promoPausedUntil||!keyboard.hidden)return;
+    selectPromo(promoIndex+1);
+  },5000);
+}
+document.addEventListener('pointerdown',event=>{
+  if(!event.target.closest('.promo-carousel'))return;
+  promoTouch={x:event.clientX,y:event.clientY};promoPausedUntil=Date.now()+5000;
+});
+document.addEventListener('pointerup',event=>{
+  if(!promoTouch)return;
+  const dx=event.clientX-promoTouch.x,dy=event.clientY-promoTouch.y;promoTouch=null;
+  if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)){promoSuppressClickUntil=Date.now()+350;selectPromo(promoIndex+(dx<0?1:-1),true);promoPausedUntil=Date.now()+5000;}
+});
+document.addEventListener('pointercancel',()=>{promoTouch=null;});
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-promo-step],[data-promo-index],[data-promo-link]');
+  if(!button)return;
+  if(Date.now()<promoSuppressClickUntil)return;
+  if(event.detail>0)button.blur();
+  if(button.dataset.promoStep){selectPromo(promoIndex+Number(button.dataset.promoStep),true);return;}
+  if(button.dataset.promoIndex!==undefined){selectPromo(Number(button.dataset.promoIndex),true);return;}
+  const campaign=availableBanners().find(b=>b.id===button.dataset.promoLink);
+  if(!campaign)return;
+  if(campaign.target.type==='product'&&products.some(p=>p.id===String(campaign.target.value))){state.selected=String(campaign.target.value);goto('detail');return;}
+  state.query='';state.category=campaign.target.type==='category'?campaign.target.value:campaign.category;render();document.querySelector('#products')?.scrollIntoView({block:'nearest'});
+});
+function home() {
+  return `<section class="page catalog-page">${!state.shopConnected?'<p class="notice">Shopping service is temporarily unavailable.</p>':''}<div class="catalog-header">${searchArea()}</div><div id="promo-region">${promoMarkup()}</div><section id="products">${listSection()}</section></section>`;
+}
+startPromoTimer();
 function detail() {
   const p=products.find(x=>x.id===state.selected);if(!p)return home();
   return `<section class="page"><button class="text-button" data-page="home">&larr; Back to products</button><div class="surface details section">${imageSource(p)?`<img src="${esc(imageSource(p))}" alt="${esc(p.name)}">`:'<div class="product-photo"><span class="empty-icon" aria-hidden="true">&#9633;</span></div>'}<div><p class="eyebrow">${esc(p.category)}</p><h1>${esc(p.name)}</h1><div class="price">${rupiah(p.price)}</div><p class="muted">${p.node?`${esc(p.shelf)} &middot; Point ${esc(p.node)} on the store layout`:'Shelf location is not available yet.'}</p><p class="notice">${p.node?'Shows the shelf on the layout. Trolley control is not connected.':'The store must add a shelf location before directions are available.'}</p></div></div><div class="detail-action"><button class="button outline detail-go" data-go-product="${esc(p.id)}" ${p.node?'':'disabled'}>Take me there</button></div></section>`;
@@ -112,21 +173,51 @@ function cartPage(){
   return `<section class="page cart-page"><div class="cart-heading"><h1>Shopping basket</h1><span>${items.length} items</span></div><div class="surface basket-list">${!state.shopConnected?'<p class="notice">Shopping service is temporarily unavailable. Please ask for assistance.</p>':''}${rows||`<div class="empty"><h2>${state.session&&state.cart?'Your basket is empty':'Your basket'}</h2><p class="muted">${empty}</p>${start?`<button class="button" data-start-trolley="${esc(start.id)}">Start shopping</button>`:state.shopConnected&&!state.session?'<button class="button outline" data-action="refresh-trolleys">Try again</button>':''}</div>`}</div><div class="basket-summary"><div><span class="muted">Total price</span><strong>${state.cart?rupiah(state.cart.total_idr||0):state.session?'?':rupiah(0)}</strong></div><div class="basket-actions"><button class="button checkout-button" disabled>Checkout</button><small>Checkout is currently unavailable.</small></div>${state.session?'<button class="text-button" data-action="refresh-cart">Refresh basket</button><button class="text-button" data-action="end-session">Return trolley</button>':''}${state.session&&!fresh?'<p class="notice">Waiting for current basket data.</p>':''}</div></section>`;
 }
 function updateConnection(){const badge=document.querySelector('#connection');badge.classList.toggle('online',state.uwbConnected&&state.tagOnline);badge.innerHTML=`<i></i> ${state.tagOnline?'UWB connected':state.uwbConnected?'Tag offline':'UWB offline'}`;}
-function render(){main.innerHTML=state.page==='home'?home():state.page==='detail'?detail():state.page==='map'?mapPage():state.page==='cart'?cartPage():home();document.querySelectorAll('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===(state.page==='detail'?'home':state.page)));updateConnection();}
+function render(){if(keyboardTarget){dismissKeyboard();}main.innerHTML=state.page==='home'?home():state.page==='detail'?detail():state.page==='map'?mapPage():state.page==='cart'?cartPage():home();document.querySelectorAll('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===(state.page==='detail'?'home':state.page)));updateConnection();}
 function goto(page){const previous=state.page;if(previous==='home'&&page==='detail')state.homeScroll=window.scrollY;hideKeyboard();keyboardTarget=null;state.openProduct=null;state.page=page;render();main.focus({preventScroll:true});window.scrollTo({top:page==='home'&&previous==='detail'?state.homeScroll:0,behavior:'auto'});}
 function toast(message){const el=document.querySelector('#toast');el.textContent=message;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2800);}
-function drawKeyboard(){const row=keys=>`<div class="key-row">${[...keys].map(k=>`<button type="button" data-key="${esc(k)}">${esc(k)}</button>`).join('')}</div>`;const letters=keyboardShift?['QWERTYUIOP','ASDFGHJKL','ZXCVBNM']:['qwertyuiop','asdfghjkl','zxcvbnm'];const symbols=['1234567890','@#$%&*!?','()[]{}<>','+-=_/\\|','.,:;\'"`~'];keyboard.innerHTML=(keyboardSymbols?symbols.map(row).join(''):row('1234567890')+letters.map(row).join('')+row('@._-/!?#'))+`<div class="key-row"><button type="button" class="key-wide" data-key="symbols">${keyboardSymbols?'ABC':'Symbols'}</button><button type="button" class="key-wide" data-key="shift" aria-label="Uppercase">${keyboardShift?'Lowercase':'Uppercase'}</button><button type="button" class="key-space" data-key="space">Space</button><button type="button" class="key-wide" data-key="backspace" aria-label="Delete character">Delete</button><button type="button" class="key-wide key-done" data-key="done">Done</button></div>`;}
-function showKeyboard(){if(!keyboardTarget||!keyboardTarget.isConnected)return;drawKeyboard();keyboard.hidden=false;keyboardTarget.scrollIntoView({block:'center',behavior:'smooth'});}
-function hideKeyboard(){keyboard.hidden=true;}
-document.addEventListener('focusin',event=>{if(event.target.matches('input[type="search"],input[type="text"],input[type="password"],input:not([type])')){keyboardTarget=event.target;showKeyboard();}});
-document.addEventListener('pointerdown', event => {
-  if (keyboard.contains(event.target)) return;
-  if (event.target.matches('input[type="text"],input[type="search"],input[type="password"]')) {keyboardTarget=event.target;showKeyboard();return;}
-  hideKeyboard();keyboardTarget=null;
-}, true);
+function drawKeyboard(){
+  const row=keys=>`<div class="key-row">${[...keys].map(k=>`<button type="button" data-key="${esc(k)}">${esc(k)}</button>`).join('')}</div>`;
+  const letters=keyboardShift?['QWERTYUIOP','ASDFGHJKL','ZXCVBNM']:['qwertyuiop','asdfghjkl','zxcvbnm'];
+  const symbols=['1234567890','@#$%&*!?','()[]{}<>','+-=_/\\|.,:;',String.fromCharCode(39,34,96,126)];
+  keyboard.innerHTML=`<div class="keyboard-heading"><span>${keyboardTarget?.id==='search'?'Search products':'Keyboard'}</span><button type="button" data-key="dismiss" aria-label="Hide keyboard">&#8964;</button></div>${keyboardSymbols?symbols.map(row).join(''):row('1234567890')+letters.map(row).join('')}<div class="key-row keyboard-actions"><button type="button" class="key-wide" data-key="symbols">${keyboardSymbols?'ABC':'?123'}</button><button type="button" class="key-wide" data-key="shift" aria-label="Toggle uppercase">${keyboardShift?'ABC':'abc'}</button><button type="button" class="key-space" data-key="space">Space</button><button type="button" class="key-wide" data-key="backspace" aria-label="Backspace">&#9003;</button><button type="button" class="key-wide key-done" data-key="done">${keyboardTarget?.id==='search'?'Search':'Done'}</button></div>`;
+}
+function editableField(el){return el instanceof HTMLInputElement&&['text','search','password','email','tel','url'].includes(el.type)&&!el.readOnly&&!el.disabled;}
+let keyboardHideTimer;
+function showKeyboard(){
+  if(!keyboardTarget||!keyboardTarget.isConnected)return;
+  clearTimeout(keyboardHideTimer);keyboardTarget.setAttribute('inputmode','none');
+  drawKeyboard();keyboard.hidden=false;document.body.classList.add('keyboard-open');
+  requestAnimationFrame(()=>{keyboard.classList.add('keyboard-visible');document.body.style.setProperty('--keyboard-height',keyboard.offsetHeight+'px');keyboardTarget?.scrollIntoView({block:'nearest',behavior:'auto'});});
+}
+function hideKeyboard(){
+  keyboard.classList.remove('keyboard-visible');document.body.classList.remove('keyboard-open');
+  clearTimeout(keyboardHideTimer);keyboardHideTimer=setTimeout(()=>{if(!keyboard.classList.contains('keyboard-visible'))keyboard.hidden=true;},180);
+}
+function dismissKeyboard(){const input=keyboardTarget;keyboardTarget=null;hideKeyboard();input?.blur();}
+function submitKeyboard(){const input=keyboardTarget;if(input?.id==='search'){state.query=input.value;updateProductCards();}dismissKeyboard();}
+document.addEventListener('focusin',event=>{if(editableField(event.target)){keyboardTarget=event.target;showKeyboard();}});
+document.addEventListener('pointerdown',event=>{
+  if(keyboard.contains(event.target))return;
+  if(editableField(event.target)){keyboardTarget=event.target;showKeyboard();return;}
+  dismissKeyboard();
+},true);
 keyboard.addEventListener('pointerdown',event=>{if(event.target.closest('button'))event.preventDefault();});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.openProduct){state.openProduct=null;updateProductCards();}});
-function typeKey(key){if(key==='done'){hideKeyboard();return;}if(key==='shift'){keyboardShift=!keyboardShift;drawKeyboard();return;}if(key==='symbols'){keyboardSymbols=!keyboardSymbols;drawKeyboard();return;}const input=keyboardTarget;if(!input||!input.isConnected)return;let start=input.selectionStart??input.value.length,end=input.selectionEnd??start;if(key==='backspace'){if(start===end&&start>0)start--;input.setRangeText('',start,end,'end');}else{const value=key==='space'?' ':key;if(input.maxLength>=0&&input.value.length-(end-start)+value.length>input.maxLength)return;input.setRangeText(value,start,end,'end');}input.dispatchEvent(new Event('input',{bubbles:true}));input.focus({preventScroll:true});}
+document.addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&event.target.id==='search'){event.preventDefault();submitKeyboard();}
+  if(event.key==='Escape'){dismissKeyboard();if(state.openProduct){state.openProduct=null;updateProductCards();}}
+});
+function typeKey(key){
+  if(key==='done'){submitKeyboard();return;}
+  if(key==='dismiss'){dismissKeyboard();return;}
+  if(key==='shift'){keyboardShift=!keyboardShift;drawKeyboard();return;}
+  if(key==='symbols'){keyboardSymbols=!keyboardSymbols;drawKeyboard();return;}
+  const input=keyboardTarget;if(!input||!input.isConnected)return;
+  let start=input.selectionStart??input.value.length,end=input.selectionEnd??start;
+  if(key==='backspace'){if(start===end&&start>0)start--;input.setRangeText('',start,end,'end');}
+  else{const value=key==='space'?' ':key;if(input.maxLength>=0&&input.value.length-(end-start)+value.length>input.maxLength)return;input.setRangeText(value,start,end,'end');}
+  input.dispatchEvent(new Event('input',{bubbles:true}));input.focus({preventScroll:true});
+}
 keyboard.addEventListener('click',event=>{const key=event.target.closest('[data-key]');if(key)typeKey(key.dataset.key);});
 document.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b){if(state.openProduct&&!event.target.closest('.product')){state.openProduct=null;updateProductCards();}return;}if(b.dataset.openProduct){state.openProduct=b.dataset.openProduct;updateProductCards();if(event.detail===0)document.querySelector('.product-open [data-product]')?.focus({preventScroll:true});return;}if(b.hasAttribute('data-close-product')){state.openProduct=null;updateProductCards();return;}if(b.dataset.page){goto(b.dataset.page);return;}if(b.dataset.product){state.selected=b.dataset.product;goto('detail');return;}if(b.dataset.goProduct){const p=products.find(x=>x.id===b.dataset.goProduct);if(p?.node){state.selected=p.id;goto('map');}return;}if(b.dataset.category){state.openProduct=null;state.category=b.dataset.category;render();return;}if(b.dataset.startTrolley||b.dataset.action?.startsWith('shop-')||['checkout','payment-status','refresh-cart','refresh-trolleys','end-session'].includes(b.dataset.action)){if(state.shopBusy)return;if(b.dataset.action==='end-session'&&!window.confirm('Return the trolley? The cart will be cleared and pending payments may be cancelled.'))return;b.disabled=true;state.shopBusy=true;try{state.shopError='';if(b.dataset.startTrolley){const result=await shopFetch(`/api/shop/trolleys/${encodeURIComponent(b.dataset.startTrolley)}/sessions`,'POST',{});state.session={id:result.session_id,trolley_id:result.trolley_id};await loadCart();}else if(b.dataset.action==='shop-logout'){await shopFetch('/api/shop/logout','POST',{});resetShop();goto('settings');return;}else if(b.dataset.action==='end-session'){if(state.cart?.session?.state!=='CLOSED')await shopFetch(`/api/shop/sessions/${encodeURIComponent(state.session.id)}/close`,'POST',{});state.session=null;state.cart=null;state.cartFetchedAt=0;state.payment=null;await loadTrolleys();}else if(b.dataset.action==='refresh-trolleys')await loadTrolleys();else if(b.dataset.action==='refresh-cart')await loadCart();else if(b.dataset.action==='checkout'){state.payment=await shopFetch('/api/shop/checkout','POST',{session_id:state.session.id});}else if(b.dataset.action==='payment-status'){state.payment=await shopFetch(`/api/shop/payments/${encodeURIComponent(state.payment.id)}/status`);if(state.payment.status==='PAID')await loadCart();}render();}catch(error){state.shopError=error.message;render();}finally{state.shopBusy=false;}}});
 document.addEventListener('input',event=>{if(event.target.id==='search'){state.openProduct=null;state.query=event.target.value;const section=document.querySelector('#products');if(section)section.innerHTML=listSection();}});
@@ -149,6 +240,7 @@ async function loadCatalog(){
     if(state.category!=='All'&&!products.some(p=>p.category===state.category))state.category='All';
     if(state.page==='home'){
       const section=document.querySelector('#products');if(section)section.innerHTML=listSection();
+      const promo=document.querySelector('#promo-region');if(promo)promo.innerHTML=promoMarkup();
       const chips=document.querySelector('.chips');if(chips){const categories=['All',...new Set(products.map(p=>p.category))];chips.innerHTML=categories.map(c=>`<button class="chip ${state.category===c?'active':''}" data-category="${esc(c)}">${esc(c)}</button>`).join('');}
     }else if(state.page==='detail'&&document.activeElement?.tagName!=='INPUT')render();
   } finally {catalogInFlight=false;}
