@@ -262,7 +262,7 @@ class CustomerActivity : AppCompatActivity() {
         card.addView(photo,LinearLayout.LayoutParams(-1,dp(imageHeight)))
         val info=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(4),dp(12),dp(4),0) }
         info.addView(text(product.optString("product_name","Product"),15f,true).apply { minLines=2;maxLines=3;ellipsize=android.text.TextUtils.TruncateAt.END })
-        info.addView(text(money(product.optLong("price")),16f,true).apply { setTextColor(teal);setPadding(0,dp(8),0,0) })
+        info.addView(text(money(product.optLong("price")),16f,true).apply { setTextColor(getColor(R.color.sm_price));setPadding(0,dp(8),0,0) })
         info.addView(text("Stock: ${product.optInt("stock")}",12f).apply {setTextColor(muted);setPadding(0,dp(4),0,0)})
         card.addView(info,LinearLayout.LayoutParams(-1,-2))
         val imagePath=product.optString("image_url","")
@@ -365,14 +365,21 @@ class CustomerActivity : AppCompatActivity() {
                         val cart = JSONObject(body); val items = cart.getJSONArray("items")
                         area.addView(text("Trolley ${trolley.optString("id")}", 16f, true))
                         if (items.length() == 0) area.addView(text("Your trolley is empty.", 15f))
-                        for (i in 0 until items.length()) { val item = items.getJSONObject(i); area.addView(text("${item.optString("name")}   ${money(item.optLong("price_idr"))}", 16f).apply { setPadding(0,dp(12),0,dp(12)) }) }
-                        area.addView(text("Total  ${money(cart.optLong("total_idr"))}", 18f, true).apply { setPadding(0,dp(16),0,0) })
+                        for (i in 0 until items.length()) { val item = items.getJSONObject(i); area.addView(text("${item.optString("name")}   ${money(item.optLong("price_idr"))}", 16f).apply { text=highlightPrice(text.toString(),money(item.optLong("price_idr")));setPadding(0,dp(12),0,dp(12)) }) }
+                        area.addView(text("Total  ${money(cart.optLong("total_idr"))}", 18f, true).apply { text=highlightPrice(text.toString(),money(cart.optLong("total_idr")));setPadding(0,dp(16),0,0) })
                     } catch (_: Exception) { area.addView(text("Cart data could not be read.", 15f)) }
                     refreshHandler.postDelayed({ loadCart() }, 5000)
                 }
             }
         }
         area.addView(text("Loading trolley...", 15f)); loadCart()
+    }
+    private fun highlightPrice(label: String, amount: String): CharSequence {
+        val start=label.lastIndexOf(amount)
+        if(start<0)return label
+        return android.text.SpannableString(label).apply {
+            setSpan(android.text.style.ForegroundColorSpan(getColor(R.color.sm_price)),start,start+amount.length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
     private fun money(value: Long): String = NumberFormat.getCurrencyInstance(Locale("id", "ID")).apply { maximumFractionDigits = 0 }.format(value)
     private fun showHistory() {

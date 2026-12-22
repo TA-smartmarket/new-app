@@ -160,3 +160,7 @@ body{background:#f4f3ef}.topbar{border-bottom-color:#e2e4dc}.shopping-intro{disp
   .promo-carousel{border-radius:0}
   .promo-slide{height:auto;aspect-ratio:3776 / 1078;max-height:none}
 }
+
+/* Price color is shared across product cards, product details and basket totals. */
+:root{--sm-price:#c62828}
+.price,.catalog-page .price,.cart-item strong,.basket-summary strong{color:var(--sm-price)}
