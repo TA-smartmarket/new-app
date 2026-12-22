@@ -319,7 +319,7 @@ class CustomerActivity : AppCompatActivity() {
                 group.forEachIndexed { column,item ->
                     val tile=productCard(item,imageHeight)
                     val index=rowIndex*columns+column
-                    row.addView(tile,LinearLayout.LayoutParams(0,-1,1f).apply{if(column>0)marginStart=dp(12)})
+                    row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply{if(column>0)marginStart=dp(12)})
                     if(!catalogAnimated&&motionEnabled()&&index<10){tile.alpha=.65f;tile.translationY=dp(6).toFloat();tile.animate().alpha(1f).translationY(0f).setStartDelay(index*35L).setDuration(200).setInterpolator(android.view.animation.DecelerateInterpolator()).start()}
                 }
                 for(column in group.size until columns){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f).apply{if(column>0)marginStart=dp(12)})}
