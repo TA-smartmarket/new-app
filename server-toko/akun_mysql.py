@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS trolley_accounts (
     username VARCHAR(80) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL UNIQUE,
     password_hash VARCHAR(160) CHARACTER SET ascii NOT NULL,
     email VARCHAR(254) NULL UNIQUE,
+    full_name VARCHAR(120) NULL,
     phone VARCHAR(32) NULL,
     role ENUM('user', 'admin', 'super_admin') NOT NULL DEFAULT 'user',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -57,22 +58,25 @@ def contact_details(data):
     return email.strip().lower(), phone.strip()
 
 
-def insert_account(db, username, password, *, admin=False, email=None, phone=None):
+def insert_account(db, username, password, *, admin=False, email=None, phone=None, full_name=None):
     account_id = str(uuid4())
     stored_hash = password_hash(password)
     values = (account_id, username, stored_hash, email, phone)
     with db.cursor() as cursor:
         if admin:
             cursor.execute("INSERT INTO trolley_accounts (account_id,username,password_hash,email,phone,role) VALUES (%s,%s,%s,%s,%s,'admin')", values)
+        elif full_name is not None:
+            cursor.execute("INSERT INTO trolley_accounts (account_id,username,password_hash,email,phone,full_name) VALUES (%s,%s,%s,%s,%s,%s)", (*values, full_name))
         else:
             cursor.execute("INSERT INTO trolley_accounts (account_id,username,password_hash,email,phone) VALUES (%s,%s,%s,%s,%s)", values)
     db.commit()
     return account_id
 
 
-def authenticate(db, username, password):
+def authenticate(db, username, password, *, by_email=False):
     with db.cursor(dictionary=True) as cursor:
-        cursor.execute("SELECT account_id,username,email,phone,created_at,must_change_password,password_hash,role FROM trolley_accounts WHERE username=%s", (username,))
+        column = "email" if by_email else "username"
+        cursor.execute(f"SELECT account_id,username,email,phone,full_name,created_at,must_change_password,password_hash,role FROM trolley_accounts WHERE {column}=%s", (username,))
         account = cursor.fetchone()
     stored = account.pop("password_hash") if account else "00" * 16 + ":" + "00" * 32
     if verify_password(stored, password):

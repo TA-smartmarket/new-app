@@ -553,21 +553,39 @@ class Api(BaseHTTPRequestHandler):
             registering = path == "/api/register"
             if len(LOGIN_FAILURES) > 4096:
                 LOGIN_FAILURES.clear()
-            login_key = (self.client_address[0], str(data.get("username", ""))[:80].lower())
+            login_key = (self.client_address[0], str(data.get("email") or data.get("username", ""))[:254].lower())
             now = time.monotonic()
             failures = [t for t in LOGIN_FAILURES.get(login_key, []) if now - t < LOGIN_WINDOW]
             if not registering and len(failures) >= LOGIN_LIMIT:
                 self.send_json(429, {"error": "Terlalu banyak percobaan login. Coba lagi dalam 15 menit."})
                 return
             try:
-                username, password = credentials(data, new=registering)
+                email_login = not registering and "email" in data
+                full_name = None
+                if registering and "full_name" in data:
+                    full_name = data.get("full_name")
+                    if not isinstance(full_name, str) or not 2 <= len(full_name.strip()) <= 120:
+                        raise ValueError("Enter a full name of 2?120 characters.")
+                    full_name = full_name.strip()
+                    # Preserve the unique legacy username while enabling email-based accounts.
+                    data = dict(data, username="customer_" + secrets.token_hex(16))
+                if email_login:
+                    email = data.get("email")
+                    password = data.get("password")
+                    if not isinstance(email, str) or not 3 <= len(email.strip()) <= 254 or "@" not in email:
+                        raise ValueError("Enter a valid email address.")
+                    if not isinstance(password, str) or not 1 <= len(password) <= 128:
+                        raise ValueError("Enter a valid password.")
+                    username = email.strip().lower()
+                else:
+                    username, password = credentials(data, new=registering)
                 with connect_mysql(self.server.catalog_password) as db:
                     if registering:
                         email, phone = contact_details(data)
-                        account_id = insert_account(db, username, password, email=email, phone=phone)
+                        account_id = insert_account(db, username, password, email=email, phone=phone, full_name=full_name)
                         self.send_json(201, {"message": "Akun pelanggan dibuat. Silakan masuk.", "account_id": account_id})
                         return
-                    account = authenticate(db, username, password)
+                    account = authenticate(db, username, password, by_email=email_login)
             except ValueError as error:
                 self.send_json(400, {"error": str(error)})
                 return
@@ -590,7 +608,7 @@ class Api(BaseHTTPRequestHandler):
             TOKENS[token] = ({"account_id": account["account_id"],
                               "customer_id": account["account_id"] if role == "user" else None,
                               "role": role, "must_change_password": bool(account["must_change_password"])}, now + TOKEN_LIFETIME)
-            self.send_json(200, {"token": token, "name": account["username"], "role": role,
+            self.send_json(200, {"token": token, "name": account.get("full_name") or account["username"], "role": role,
                                  "account_id": account["account_id"], "email": account["email"],
                                  "phone": account["phone"], "created_at": account["created_at"],
                                  "must_change_password": bool(account["must_change_password"]), "mysql_catalog": True})

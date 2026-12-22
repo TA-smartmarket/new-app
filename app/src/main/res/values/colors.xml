@@ -2,16 +2,18 @@
 <!-- PENJELASAN FILE: Kumpulan warna yang dipakai tampilan aplikasi. -->
 <resources>
     <!-- Warna Smart Market: latar netral dengan aksen hijau. -->
-    <color name="sm_green">#087F86</color>
-    <color name="sm_green_dark">#146269</color>
-    <color name="sm_green_light">#E5F3F2</color>
-    <color name="sm_bg">#F3F7F7</color>
+    <color name="sm_green">#087E80</color>
+    <color name="sm_green_dark">#123D3B</color>
+    <color name="sm_green_light">#E5F3EF</color>
+    <color name="sm_bg">#F3F4EF</color>
     <color name="sm_surface">#FFFFFF</color>
-    <color name="sm_text">#19383B</color>
-    <color name="sm_muted">#607679</color>
+    <color name="sm_text">#123D3B</color>
+    <color name="sm_muted">#64748B</color>
     <color name="sm_divider">#DCE8E7</color>
     <color name="sm_uwb">#E65100</color>
-    <color name="sm_warning">#F9A825</color>
-    <color name="sm_error">#C62828</color>
+    <color name="sm_warning">#B45309</color>
+    <color name="sm_error">#DC2626</color>
     <color name="white">#FFFFFF</color>
+    <color name="sm_promo">#ED9135</color>
+    <color name="sm_success">#15803D</color>
 </resources>

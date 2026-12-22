@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="companion_spacing">8dp</dimen>
+    <dimen name="companion_page_padding">16dp</dimen>
+    <dimen name="companion_button_height">48dp</dimen>
+    <dimen name="companion_corner_radius">12dp</dimen>
+    <dimen name="companion_title_size">28sp</dimen>
+    <dimen name="companion_body_size">16sp</dimen>
+</resources>

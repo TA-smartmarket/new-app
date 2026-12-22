@@ -18,6 +18,7 @@
 
         <activity
             android:name=".CustomerActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true"
             android:theme="@style/Theme.SmartMarketKiosk">
             <intent-filter>
