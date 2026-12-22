@@ -245,28 +245,42 @@ class CustomerActivity : AppCompatActivity() {
         }
     }
     // Foto dibatasi ke alamat produk di server toko, lalu disimpan sementara di memori.
-    private fun productCard(product: JSONObject, container: LinearLayout) {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(12), dp(14), dp(12)); background = shape(Color.WHITE, 18); elevation = dp(2).toFloat() }
-        val photo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; background = shape(pale, 12); contentDescription = "Product image unavailable"; setPadding(dp(16), dp(16), dp(16), dp(16)); setImageResource(android.R.drawable.ic_menu_gallery); imageTintList = ColorStateList.valueOf(muted) }
-        row.addView(photo, LinearLayout.LayoutParams(dp(96), dp(96)))
-        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
-        info.addView(text(product.optString("product_name", "Product"), 16f, true))
-        info.addView(text(money(product.optLong("price")), 16f, true).apply { setTextColor(teal); setPadding(0, dp(4), 0, 0) })
-        info.addView(text("Stock: ${product.optInt("stock")}", 12f).apply { setTextColor(muted); setPadding(0, dp(2), 0, 0) })
-        row.addView(info, LinearLayout.LayoutParams(0, -2, 1f)); container.addView(row)
-        container.addView(View(this), LinearLayout.LayoutParams(1, dp(10)))
-        val imagePath = product.optString("image_url", "")
-        if (!imagePath.matches(Regex("/api/product-images/[0-9]+(\\?v=[0-9]+)?"))) return
-        val url = base + imagePath
-        productImages.get(url)?.let { photo.imageTintList = null; photo.setPadding(dp(6),dp(6),dp(6),dp(6)); photo.contentDescription = product.optString("product_name"); photo.setImageBitmap(it); return }
-        lifecycleScope.launch {
-            val bitmap = withContext(Dispatchers.IO) {
-                try { client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                    if (!response.isSuccessful) null else response.body?.byteStream()?.use { BitmapFactory.decodeStream(it) }
-                } } catch (_: Exception) { null }
-            }
-            if (bitmap != null) { productImages.put(url, bitmap); photo.imageTintList = null; photo.setPadding(dp(6),dp(6),dp(6),dp(6)); photo.contentDescription = product.optString("product_name"); photo.setImageBitmap(bitmap) }
+    private fun productCard(product: JSONObject, imageHeight: Int): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8),dp(8),dp(8),dp(12))
+            background = shape(Color.WHITE, 14).apply { setStroke(dp(1),getColor(R.color.sm_divider)) }
         }
+        val photo = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = shape(Color.rgb(248,249,245), 9)
+            contentDescription = "Product image unavailable"
+            setPadding(dp(12),dp(12),dp(12),dp(12))
+            setImageResource(android.R.drawable.ic_menu_gallery)
+            imageTintList = ColorStateList.valueOf(muted)
+        }
+        card.addView(photo,LinearLayout.LayoutParams(-1,dp(imageHeight)))
+        val info=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(4),dp(12),dp(4),0) }
+        info.addView(text(product.optString("product_name","Product"),15f,true).apply { minLines=2;maxLines=3;ellipsize=android.text.TextUtils.TruncateAt.END })
+        info.addView(text(money(product.optLong("price")),16f,true).apply { setTextColor(teal);setPadding(0,dp(8),0,0) })
+        info.addView(text("Stock: ${product.optInt("stock")}",12f).apply {setTextColor(muted);setPadding(0,dp(4),0,0)})
+        card.addView(info,LinearLayout.LayoutParams(-1,-2))
+        val imagePath=product.optString("image_url","")
+        if (!imagePath.matches(Regex("/api/product-images/[0-9]+(\\?v=[0-9]+)?"))) return card
+        val url=base+imagePath
+        fun display(bitmap:android.graphics.Bitmap){
+            photo.imageTintList=null;photo.setPadding(dp(6),dp(6),dp(6),dp(6));photo.contentDescription=product.optString("product_name");photo.setImageBitmap(bitmap)
+        }
+        productImages.get(url)?.let{display(it);return card}
+        lifecycleScope.launch {
+            val bitmap=withContext(Dispatchers.IO){
+                try{client.newCall(Request.Builder().url(url).build()).execute().use{response->
+                    if(!response.isSuccessful)null else response.body?.byteStream()?.use{BitmapFactory.decodeStream(it)}
+                }}catch(_:Exception){null}
+            }
+            if(bitmap!=null){productImages.put(url,bitmap);display(bitmap)}
+        }
+        return card
     }
     private fun showProducts() {
         if(token==null||!session.validated){showAuth(false);return}
@@ -298,9 +312,18 @@ class CustomerActivity : AppCompatActivity() {
             val words=when(searchPreset){0->listOf("fruit","vegetable","buah","sayur","apel","jeruk","wortel","tomat","brokoli","alpukat");1->listOf("rice","beras","oil","minyak","sugar","gula","indomie","mie","noodle","tepung","kecap","garam");else->emptyList()}
             val matches = items.filter { item -> val n=item.optString("product_name"); n.contains(term,ignoreCase=true)&&(words.isEmpty()||words.any{n.contains(it,ignoreCase=true)}) }
             status.text = when { items.isEmpty() -> "No products are available yet."; matches.isEmpty() -> "No products match your search."; matches.size == 1 -> "1 product"; else -> "${matches.size} products" }
-            matches.forEachIndexed { index,item ->
-                val first=productList.childCount; productCard(item,productList)
-                if(!catalogAnimated&&motionEnabled()&&index<10){val row=productList.getChildAt(first);row.alpha=.65f;row.translationY=dp(6).toFloat();row.animate().alpha(1f).translationY(0f).setStartDelay(index*35L).setDuration(200).setInterpolator(android.view.animation.DecelerateInterpolator()).start()}
+            val columns = (resources.configuration.screenWidthDp / 170).coerceIn(2, 5)
+            val imageHeight = ((resources.configuration.screenWidthDp - 32 - (columns-1)*12)/columns - 20).coerceIn(100,180)
+            matches.chunked(columns).forEachIndexed { rowIndex, group ->
+                val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.TOP}
+                group.forEachIndexed { column,item ->
+                    val tile=productCard(item,imageHeight)
+                    val index=rowIndex*columns+column
+                    row.addView(tile,LinearLayout.LayoutParams(0,-1,1f).apply{if(column>0)marginStart=dp(12)})
+                    if(!catalogAnimated&&motionEnabled()&&index<10){tile.alpha=.65f;tile.translationY=dp(6).toFloat();tile.animate().alpha(1f).translationY(0f).setStartDelay(index*35L).setDuration(200).setInterpolator(android.view.animation.DecelerateInterpolator()).start()}
+                }
+                for(column in group.size until columns){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f).apply{if(column>0)marginStart=dp(12)})}
+                productList.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
             }
             catalogAnimated=true
         }
