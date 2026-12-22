@@ -278,7 +278,7 @@ class CustomerActivity : AppCompatActivity() {
             }
         }.also{content.addView(it,LinearLayout.LayoutParams(-1,-2));if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))it.start()}
         space(8)
-        content.addView(button("Scan trolley QR",true){qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the QR on your trolley").setBeepEnabled(false))});space(16)
+        content.addView(button("Scan trolley QR",true){qrScanner.launch(ScanOptions().setCaptureActivity(PortraitCaptureActivity::class.java).setOrientationLocked(true).setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the QR on your trolley").setBeepEnabled(false))});space(16)
         val search = EditText(this).apply {
             hint = "Search products"; textSize = 16f; setSingleLine(); minHeight = dp(52); setPadding(dp(16),0,dp(16),0)
             background = shape(Color.WHITE, 12).apply { setStroke(dp(1), Color.rgb(208, 226, 217)) }; setTextColor(ink); setHintTextColor(muted)
@@ -323,7 +323,7 @@ class CustomerActivity : AppCompatActivity() {
     private fun showCart() {
         clear("Your cart", "Your trolley items will appear here when your account is connected to a trolley.")
         if (token == null) { card("Sign in to view your cart", "Use the same account as your trolley."); content.addView(button("Sign in") { showAuth(false) }); return }
-        content.addView(button("Scan trolley QR") { qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the QR on your trolley").setBeepEnabled(false)) }); space(16)
+        content.addView(button("Scan trolley QR") { qrScanner.launch(ScanOptions().setCaptureActivity(PortraitCaptureActivity::class.java).setOrientationLocked(true).setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the QR on your trolley").setBeepEnabled(false)) }); space(16)
         val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; content.addView(area)
         val generation = pageGeneration
         fun loadCart() {
