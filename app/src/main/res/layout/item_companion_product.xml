@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Card katalog pelanggan, dengan informasi sesuai data server. -->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_margin="4dp" android:clickable="true" android:focusable="true"
+    app:cardBackgroundColor="@color/sm_surface" app:cardCornerRadius="@dimen/companion_corner_radius"
+    app:cardElevation="0dp" app:strokeColor="@color/sm_divider" app:strokeWidth="1dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="8dp">
+        <androidx.constraintlayout.widget.ConstraintLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <FrameLayout android:layout_width="0dp" android:layout_height="0dp"
+            app:layout_constraintDimensionRatio="H,1:1" app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent">
+            <ImageView android:id="@+id/productPhoto" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:scaleType="fitCenter" android:padding="4dp" android:background="@drawable/companion_product_photo" />
+            <TextView android:id="@+id/productDiscount" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="top|start" android:layout_margin="4dp" android:paddingHorizontal="8dp" android:paddingVertical="4dp"
+                android:background="@drawable/companion_discount" android:textColor="@color/sm_green_dark" android:textSize="11sp" android:textStyle="bold" android:visibility="gone" />
+        </FrameLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
+        <TextView android:id="@+id/productCategory" style="@style/Widget.SmartMarket.ProductMeta" android:layout_marginTop="8dp" />
+        <TextView android:id="@+id/productName" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:minLines="2" android:maxLines="2" android:ellipsize="end"
+            android:textSize="14sp" android:textStyle="bold" android:textColor="@color/sm_text" />
+        <TextView android:id="@+id/productSize" style="@style/Widget.SmartMarket.ProductMeta" />
+        <TextView android:id="@+id/productOriginalPrice" style="@style/Widget.SmartMarket.ProductMeta" android:layout_marginTop="4dp" />
+        <TextView android:id="@+id/productPrice" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:textSize="19sp" android:textStyle="bold" android:textColor="@color/sm_price" android:maxLines="1" />
+        <TextView android:id="@+id/productStock" style="@style/Widget.SmartMarket.ProductMeta" android:layout_marginTop="4dp" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

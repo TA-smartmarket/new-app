@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.graphics.Color
-import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -15,6 +14,11 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ConcatAdapter
+import com.smartmarket.kiosk.databinding.ItemCompanionProductBinding
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -43,6 +47,7 @@ class CustomerSession : ViewModel() {
     var validated = false
     var searchQuery = ""
     var searchPreset: Int? = null
+    var categoryFilter: String? = null
 }
 
 class CustomerActivity : AppCompatActivity() {
@@ -71,10 +76,11 @@ class CustomerActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
     private lateinit var navigation: LinearLayout
+    private lateinit var scroll: ScrollView
+    private var catalogRecycler: RecyclerView? = null
     private var page: String
         get() = session.page
         set(value) { session.page = value }
-    private val productImages = android.util.LruCache<String, android.graphics.Bitmap>(12)
     private val refreshHandler = Handler(Looper.getMainLooper())
     private var pageGeneration = 0
     private val qrScanner = registerForActivityResult(ScanContract()) { result ->
@@ -118,8 +124,8 @@ class CustomerActivity : AppCompatActivity() {
             else { token=null; name=""; clear("Connection unavailable", error?:"Unable to check your session."); content.addView(button("Try again"){restoreSession()});space(8);content.addView(button("Sign in with another account",true){secureSession.clear();showAuth(false)}) }
         }
     }
-    private fun clearSession(){secureSession.clear();session.validated=false;token=null;name="";searchQuery="";searchPreset=null;catalogAnimated=false;productImages.evictAll()}
-    override fun onResume(){super.onResume();carousel?.start()}
+    private fun clearSession(){secureSession.clear();session.validated=false;token=null;name="";searchQuery="";searchPreset=null;catalogAnimated=false;session.categoryFilter=null}
+    override fun onResume(){super.onResume();if (carousel?.isAttachedToWindow == true) carousel?.start()}
     override fun onPause(){carousel?.stop();super.onPause()}
     override fun onBackPressed(){
         if(token==null||!session.validated){if(session.screen=="Create account")showAuth(false) else finish();return}
@@ -153,7 +159,7 @@ class CustomerActivity : AppCompatActivity() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(getColor(R.color.sm_bg)) }
-        val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+        scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(32)) }
         scroll.addView(content); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         navigation = LinearLayout(this).apply { gravity = Gravity.CENTER; setBackgroundColor(Color.WHITE); setPadding(dp(8), dp(5), dp(8), dp(7)); elevation = dp(8).toFloat() }
@@ -185,8 +191,17 @@ class CustomerActivity : AppCompatActivity() {
             compoundDrawables[1]?.setTint(if(selected) teal else muted)
             background = shape(if(selected) pale else Color.WHITE, 12); isSelected = selected
         }
+        catalogRecycler?.let { recycler ->
+            recycler.adapter = null
+            (content.parent as? ViewGroup)?.removeView(content)
+            root.removeView(recycler)
+            scroll.addView(content)
+            scroll.visibility = View.VISIBLE
+            catalogRecycler = null
+        }
+        content.setPadding(dp(16), dp(16), dp(16), dp(32))
         content.removeAllViews()
-        (content.parent as? ScrollView)?.scrollTo(0,0)
+        scroll.scrollTo(0,0)
         if(motionEnabled()){content.alpha=.75f;content.animate().alpha(1f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator()).start()}
         val brand = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
         brand.addView(ImageView(this).apply { setImageResource(R.drawable.logo_smart_market); scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = null }, LinearLayout.LayoutParams(dp(42),dp(42)))
@@ -244,53 +259,35 @@ class CustomerActivity : AppCompatActivity() {
             done(result.first, result.second)
         }
     }
-    // Foto dibatasi ke alamat produk di server toko, lalu disimpan sementara di memori.
-    private fun productCard(product: JSONObject, imageHeight: Int): LinearLayout {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8),dp(8),dp(8),dp(12))
-            background = shape(Color.WHITE, 14).apply { setStroke(dp(1),getColor(R.color.sm_divider)) }
-        }
-        val photo = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            background = shape(Color.rgb(248,249,245), 9)
-            contentDescription = "Product image unavailable"
-            setPadding(dp(12),dp(12),dp(12),dp(12))
-            setImageResource(android.R.drawable.ic_menu_gallery)
-            imageTintList = ColorStateList.valueOf(muted)
-        }
-        card.addView(photo,LinearLayout.LayoutParams(-1,dp(imageHeight)))
-        val info=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(4),dp(12),dp(4),0) }
-        info.addView(text(product.optString("product_name","Product"),15f,true).apply { minLines=2;maxLines=3;ellipsize=android.text.TextUtils.TruncateAt.END })
-        info.addView(text(money(product.optLong("price")),16f,true).apply { setTextColor(getColor(R.color.sm_price));setPadding(0,dp(8),0,0) })
-        info.addView(text("Stock: ${product.optInt("stock")}",12f).apply {setTextColor(muted);setPadding(0,dp(4),0,0)})
-        card.addView(info,LinearLayout.LayoutParams(-1,-2))
-        val imagePath=product.optString("image_url","")
-        if (!imagePath.matches(Regex("/api/product-images/[0-9]+(\\?v=[0-9]+)?"))) return card
-        val url=base+imagePath
-        fun display(bitmap:android.graphics.Bitmap){
-            photo.imageTintList=null;photo.setPadding(dp(6),dp(6),dp(6),dp(6));photo.contentDescription=product.optString("product_name");photo.setImageBitmap(bitmap)
-        }
-        productImages.get(url)?.let{display(it);return card}
-        lifecycleScope.launch {
-            val bitmap=withContext(Dispatchers.IO){
-                try{client.newCall(Request.Builder().url(url).build()).execute().use{response->
-                    if(!response.isSuccessful)null else response.body?.byteStream()?.use{BitmapFactory.decodeStream(it)}
-                }}catch(_:Exception){null}
-            }
-            if(bitmap!=null){productImages.put(url,bitmap);display(bitmap)}
-        }
-        return card
+    // Halaman detail memakai data katalog yang sama dan mempertahankan posisi scroll Home.
+    private fun showProductDetails(product: CatalogProduct) {
+        val binding = ItemCompanionProductBinding.inflate(layoutInflater)
+        bindCatalogCard(binding, product, base, listOf(product))
+        binding.root.isClickable = false
+        binding.root.isFocusable = false
+        binding.productName.maxLines = Int.MAX_VALUE
+        binding.productName.minLines = 1
+        binding.productName.textSize = 22f
+        binding.productPrice.textSize = 26f
+        binding.productCategory.textSize = 14f
+        binding.productSize.textSize = 14f
+        binding.productStock.textSize = 14f
+        val detailScroll = ScrollView(this).apply { addView(binding.root); setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Product details").setView(detailScroll).setPositiveButton("Close", null).create()
+        if (motionEnabled()) dialog.window?.setWindowAnimations(R.style.CompanionProductDetailAnimation)
+        dialog.show()
     }
+
     private fun showProducts() {
         if(token==null||!session.validated){showAuth(false);return}
         clear("Home", "Find your everyday favourites.")
         carousel=CompanionCarousel(this){index->
             when(index){
-                0,1->{searchPreset=index;searchQuery="";showProducts()}
+                0,1->{searchPreset=index;searchQuery="";session.categoryFilter=null;showProducts()}
                 else->androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Smart Trolley").setMessage("Open Cart and scan the QR on your trolley to connect your account. Your scanned items will appear in the basket.").setPositiveButton("Open cart"){_,_->showCart()}.setNegativeButton("Close",null).show()
             }
-        }.also{content.addView(it,LinearLayout.LayoutParams(-1,-2));if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))it.start()}
+        }.also{content.addView(it,LinearLayout.LayoutParams(-1,-2))}
         space(8)
         content.addView(button("Scan trolley QR",true){qrScanner.launch(ScanOptions().setCaptureActivity(PortraitCaptureActivity::class.java).setOrientationLocked(true).setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the QR on your trolley").setBeepEnabled(false))});space(16)
         val search = EditText(this).apply {
@@ -298,49 +295,117 @@ class CustomerActivity : AppCompatActivity() {
             background = shape(Color.WHITE, 12).apply { setStroke(dp(1), Color.rgb(208, 226, 217)) }; setTextColor(ink); setHintTextColor(muted)
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_search_catalog, 0, 0, 0); compoundDrawablePadding = dp(10)
             inputType = InputType.TYPE_CLASS_TEXT; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setText(searchQuery)
         }
-        search.setText(searchQuery)
-        content.addView(search); space(16)
-        if(searchPreset!=null){content.addView(button("Show all products",true){searchPreset=null;searchQuery="";showProducts()});space(8)}
-        val status = text("Loading products...", 14f).apply { setTextColor(muted); setPadding(0,0,0,dp(8)) }; content.addView(status)
-        val productList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; content.addView(productList)
-        val items = mutableListOf<JSONObject>()
+        content.addView(search); space(8)
+        val filters = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        content.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(filters) })
+        space(12)
+        val status = text("Loading products...", 14f).apply { setTextColor(muted); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        content.addView(status)
+        val retry = button("Try again", true) { showProducts() }.apply { visibility = View.GONE }
+        content.addView(retry)
+        content.setPadding(dp(4), dp(16), dp(4), dp(8))
+        val generation = pageGeneration
+        val headerView = content
+        scroll.removeView(headerView)
+        scroll.visibility = View.GONE
+        val header = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = 1
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val container = FrameLayout(parent.context).apply { layoutParams = RecyclerView.LayoutParams(-1, -2) }
+                return object : RecyclerView.ViewHolder(container) {}
+            }
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                (headerView.parent as? ViewGroup)?.removeView(headerView)
+                (holder.itemView as FrameLayout).addView(headerView, FrameLayout.LayoutParams(-1, -2))
+            }
+            override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) { if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) carousel?.start() }
+            override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) { carousel?.stop() }
+        }
+        val adapter = CatalogAdapter(base, ::motionEnabled, ::showProductDetails).apply { animateInitial = !catalogAnimated }
+        val skeleton = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = 4
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val box = LinearLayout(this@CustomerActivity).apply {
+                    orientation = LinearLayout.VERTICAL; background = shape(Color.WHITE, 12)
+                    setPadding(dp(8), dp(8), dp(8), dp(8)); layoutParams = RecyclerView.LayoutParams(-1, -2).apply { setMargins(dp(4),dp(4),dp(4),dp(4)) }
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    listOf(128, 16, 16, 22, 48).forEach { height ->
+                        addView(View(context).apply { background = shape(getColor(R.color.sm_divider), 6) }, LinearLayout.LayoutParams(-1, dp(height)).apply { bottomMargin = dp(8) })
+                    }
+                }
+                return object : RecyclerView.ViewHolder(box) {}
+            }
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = Unit
+        }
+        val combined = ConcatAdapter(header, skeleton, adapter)
+        val columns = 2
+        val grid = RecyclerView(this).apply {
+            layoutManager = GridLayoutManager(context, columns).apply {
+                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                    override fun getSpanSize(position: Int) = if (position == 0) columns else 1
+                }
+            }
+            setPadding(dp(8), 0, dp(8), dp(16)); clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            itemAnimator = null
+            this.adapter = combined
+        }
+        catalogRecycler = grid
+        root.addView(grid, 0, LinearLayout.LayoutParams(-1, 0, 1f))
+        val items = mutableListOf<CatalogProduct>()
+        var loaded = false
         fun showMatches() {
-            if (status.parent == null) return
-            productList.removeAllViews()
+            if (!loaded || generation != pageGeneration) return
             val term = search.text.toString().trim()
             val words=when(searchPreset){0->listOf("fruit","vegetable","buah","sayur","apel","jeruk","wortel","tomat","brokoli","alpukat");1->listOf("rice","beras","oil","minyak","sugar","gula","indomie","mie","noodle","tepung","kecap","garam");else->emptyList()}
-            val matches = items.filter { item -> val n=item.optString("product_name"); n.contains(term,ignoreCase=true)&&(words.isEmpty()||words.any{n.contains(it,ignoreCase=true)}) }
-            status.text = when { items.isEmpty() -> "No products are available yet."; matches.isEmpty() -> "No products match your search."; matches.size == 1 -> "1 product"; else -> "${matches.size} products" }
-            val columns = (resources.configuration.screenWidthDp / 170).coerceIn(2, 5)
-            val imageHeight = ((resources.configuration.screenWidthDp - 32 - (columns-1)*12)/columns - 20).coerceIn(100,180)
-            matches.chunked(columns).forEachIndexed { rowIndex, group ->
-                val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.TOP}
-                group.forEachIndexed { column,item ->
-                    val tile=productCard(item,imageHeight)
-                    val index=rowIndex*columns+column
-                    row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply{if(column>0)marginStart=dp(12)})
-                    if(!catalogAnimated&&motionEnabled()&&index<10){tile.alpha=.65f;tile.translationY=dp(6).toFloat();tile.animate().alpha(1f).translationY(0f).setStartDelay(index*35L).setDuration(200).setInterpolator(android.view.animation.DecelerateInterpolator()).start()}
-                }
-                for(column in group.size until columns){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f).apply{if(column>0)marginStart=dp(12)})}
-                productList.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+            val matches = items.filter { item ->
+                (item.name.contains(term, true) || item.category?.contains(term, true) == true) &&
+                    (session.categoryFilter == null || session.categoryFilter == item.category) &&
+                    (words.isEmpty() || words.any { item.name.contains(it, true) || item.category?.contains(it, true) == true })
             }
-            catalogAnimated=true
+            status.text = when { items.isEmpty() -> "No products are available yet."; matches.isEmpty() -> "No products match your search."; matches.size == 1 -> "1 product"; else -> "${matches.size} products" }
+            adapter.submitList(matches)
+        }
+        fun updateFilters() {
+            filters.removeAllViews()
+            val categories = listOf<String?>(null) + items.mapNotNull { it.category }.distinct().sorted()
+            categories.forEach { category ->
+                val selected = category == session.categoryFilter && searchPreset == null
+                val chip = button(category ?: "All products", !selected) {
+                    session.categoryFilter = category; searchPreset = null
+                    adapter.animateInitial = false; showMatches(); updateFilters()
+                }.apply { isSelected = selected; textSize = 13f }
+                filters.addView(chip, LinearLayout.LayoutParams(-2,dp(48)).apply { marginEnd=dp(8) })
+            }
+            if (searchPreset != null) filters.addView(button(if (searchPreset == 0) "Fresh produce" else "Pantry essentials") { searchPreset=null;showMatches();updateFilters() }, LinearLayout.LayoutParams(-2,dp(48)))
         }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { searchQuery=s.toString();searchPreset=null; if (items.isNotEmpty()) showMatches() }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchQuery=s.toString(); searchPreset=null; adapter.animateInitial=false; showMatches(); updateFilters()
+            }
             override fun afterTextChanged(s: Editable?) = Unit
         })
+        search.setOnEditorActionListener { _, action, _ ->
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) false else {
+                (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(search.windowToken, 0)
+                search.clearFocus(); true
+            }
+        }
+        updateFilters()
         request("/api/catalog") { data, error ->
-            if (status.parent == null) return@request
-            status.text = error ?: ""
-            if (error != null) { space(16); content.addView(button("Try again") { showProducts() }) }
-            if (data != null) try {
+            if (generation != pageGeneration) return@request
+            combined.removeAdapter(skeleton)
+            if (data == null) { status.text = error ?: "Unable to load products."; retry.visibility = View.VISIBLE; return@request }
+            try {
                 val list = JSONArray(data)
-                for (i in 0 until list.length()) items.add(list.getJSONObject(i))
-                showMatches()
-            } catch (e: Exception) { status.text = "The product data could not be read." }
+                for (i in 0 until list.length()) items.add(CatalogProduct.fromJson(list.getJSONObject(i)))
+                if (session.categoryFilter != null && items.none { it.category == session.categoryFilter }) session.categoryFilter = null
+                adapter.catalog = items.toList()
+                loaded = true; updateFilters(); showMatches(); catalogAnimated = true
+            } catch (_: Exception) { status.text = "The product data could not be read."; retry.visibility = View.VISIBLE }
         }
     }
     private fun showCart() {

@@ -1,0 +1,15 @@
+<resources>
+    <style name="Widget.SmartMarket.ProductMeta" parent="android:Widget.TextView">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/sm_muted</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:visibility">gone</item>
+    </style>
+    <style name="CompanionProductDetailAnimation">
+        <item name="android:windowEnterAnimation">@anim/companion_detail_enter</item>
+        <item name="android:windowExitAnimation">@anim/companion_detail_exit</item>
+    </style>
+</resources>
