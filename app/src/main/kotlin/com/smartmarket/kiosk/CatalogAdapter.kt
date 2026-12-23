@@ -114,7 +114,7 @@ internal fun bindCatalogCard(binding: ItemCompanionProductBinding, product: Cata
     productPrice.setTextColor(root.context.getColor(if (product.price != null) R.color.sm_price else R.color.sm_muted))
     productCategory.optional(product.category, group.any { it.category != null })
     productSize.optional(product.size, group.any { it.size != null })
-    productStock.optional(product.stock?.let { if (it > 0) "$it in stock" else "Out of stock" }, group.any { it.stock != null })
+    productStock.optional(product.stock?.let { if (it > 0) "In stock" else "Out of stock" }, group.any { it.stock != null })
     productStock.setTextColor(root.context.getColor(if (product.stock == 0) R.color.sm_error else R.color.sm_success))
     productOriginalPrice.optional(product.originalPrice?.let(::catalogMoney), group.any { it.originalPrice != null })
     productOriginalPrice.paintFlags = productOriginalPrice.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
