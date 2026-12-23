@@ -16,5 +16,5 @@
     <color name="white">#FFFFFF</color>
     <color name="sm_promo">#ED9135</color>
     <color name="sm_success">#15803D</color>
-    <color name="sm_price">#C62828</color>
+    <color name="sm_price">#000000</color>
 </resources>
